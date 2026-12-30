@@ -1,0 +1,348 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		E61D98D1EC19D98871D528D8 /* qz_archive_bridge.c */ = {isa = PBXBuildFile; fileRef = 20F664EB4D41F63420928CB7; };
+		E6A22E32A3C1C41E83DF3FDC /* ArchiveEngine.swift */ = {isa = PBXBuildFile; fileRef = 5B532767AD5EDF5A640B700F; };
+		BD3ABCC4439F2844938D882F /* TaskProgress.swift */ = {isa = PBXBuildFile; fileRef = 2B22B421C575A34A4610CC31; };
+		F6B35ED75D73378D63606A76 /* AtomicCommitter.swift */ = {isa = PBXBuildFile; fileRef = 376B234DF8B4E440388E0658; };
+		B30A6DF1CBD795E49F0BC819 /* DirFDWriter.swift */ = {isa = PBXBuildFile; fileRef = EAB998984914EFDD8A0638B6; };
+		B7F7A020C3922E1BE28FD8F7 /* DiskBudgetGuard.swift */ = {isa = PBXBuildFile; fileRef = FE5E8EC4EBE8ED3F00483ACD; };
+		B17B12E0B30B6A5C5BB71C51 /* SafePathValidator.swift */ = {isa = PBXBuildFile; fileRef = DE55AC04FA830F2250BD57B0; };
+		737C63BC6063BD0AA024048B /* SourceFingerprint.swift */ = {isa = PBXBuildFile; fileRef = 20939C458504A44F19C23634; };
+		627206AEDEAE3A1DA6288B5A /* ArchiveModels.swift */ = {isa = PBXBuildFile; fileRef = 733C396DE1F43D311F3CCC20; };
+		6849702245572060501E33EA /* GlobalArchiveTaskCoordinator.swift */ = {isa = PBXBuildFile; fileRef = B84FD3D6E6185C5EB4A04BAA; };
+		3BC8EB57C4827BABF4E9AACD /* LocalizedStrings.swift */ = {isa = PBXBuildFile; fileRef = AF810D5DF153A53C5E48C95E; };
+		D98077AB8DDBF7C3E4F7829A /* QuickZipApp.swift */ = {isa = PBXBuildFile; fileRef = 6024359395FF864647F01A41; };
+		B5482A524B2E0D660CD89D92 /* SecurityScopedBookmarkStore.swift */ = {isa = PBXBuildFile; fileRef = 8AC3DE2F84A45BD539A8C335; };
+		8BC10C77F5595320973C224B /* ArchiveWindowModel.swift */ = {isa = PBXBuildFile; fileRef = D68EDD6CC1227C22C8FC26A5; };
+		F4173CCF44BA326AE07C22F0 /* AboutQuickZipView.swift */ = {isa = PBXBuildFile; fileRef = 54C61F160884AB2A03978E06; };
+		3195EC1016BDD7FE3E99CAC3 /* ArchiveBrowserView.swift */ = {isa = PBXBuildFile; fileRef = B4088615A43C07D5E7AF761A; };
+		89A486C633263C4264E64DE8 /* EmptyDropView.swift */ = {isa = PBXBuildFile; fileRef = 816799ECB2793D8EE1C67C11; };
+		753BED889D15383963A91299 /* ExtractSheet.swift */ = {isa = PBXBuildFile; fileRef = F7BF4D4897190849B79900F2; };
+		9D102BE867EACB3016095960 /* FileIconHelpers.swift */ = {isa = PBXBuildFile; fileRef = 9A27090F36D7F7FE90386225; };
+		EDBF13D64D92F1B60CAFB570 /* MainWindowView.swift */ = {isa = PBXBuildFile; fileRef = 76ED2EFBD88AA4DC9C362D61; };
+		648A3AC1463B787AEB7B09BB /* NewArchiveSheet.swift */ = {isa = PBXBuildFile; fileRef = 2E43C10590BFC19AD568538D; };
+		7AA1B8C9E486E90D543CC2BA /* PasswordSheet.swift */ = {isa = PBXBuildFile; fileRef = 42103D02DE477F39C313D181; };
+		E9949787822D4298EB11A2B1 /* TaskStatusCapsuleView.swift */ = {isa = PBXBuildFile; fileRef = 6B0C72FCEC48757E6A483823; };
+		2FE91DBDA974F33E36D9C8E9 /* WindowLifecycleBridge.swift */ = {isa = PBXBuildFile; fileRef = 6BB6C89E39856A420CD187C3; };
+		E68153BB56376C2D0E000384 /* Assets.xcassets */ = {isa = PBXBuildFile; fileRef = 01EFA273E6AD8F7CA9584717; };
+		94ACF9D6D16B7F5C1E117477 /* InfoPlist.xcstrings */ = {isa = PBXBuildFile; fileRef = D72B835250276213EF4BF420; };
+		45C7CA2841214B6CE3D5C904 /* Localizable.xcstrings */ = {isa = PBXBuildFile; fileRef = 378A5AA8143DCA0D0D6742CF; };
+		1E1043315FDB62DF6FFDD6BD /* THIRD_PARTY_LICENSES.txt */ = {isa = PBXBuildFile; fileRef = C08EFB2CB11345D988655850; };
+		CF09C6FE78FC43EC02DD1B76 /* libArchiveCore.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 22155513165CA1961320F4FC; };
+		0E7A9C2FB2E088892DCC97AB /* P0ProbeTests.swift */ = {isa = PBXBuildFile; fileRef = 3610FF080833A313560BA726; };
+		2223269B82CD1E5BB950DF38 /* P1EngineIntegrationTests.swift */ = {isa = PBXBuildFile; fileRef = 623B2FF81A82FC0CD4E7AFBE; };
+		C92DA3B191D5448FFE00632E /* FileIOTests.swift */ = {isa = PBXBuildFile; fileRef = 7102E5AEA6E112CCE0333941; };
+		4A4B44A7AF9489CAF1574A80 /* QuickZipAppTests.swift */ = {isa = PBXBuildFile; fileRef = A57592814FA5F0B8432EFD47; };
+		1E3F20828C318E964C7BE13B /* libArchiveCore.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 22155513165CA1961320F4FC; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		0E0E5008D0399E78DE8DA5DA = {isa = PBXContainerItemProxy; containerPortal = 98F54143AB4E86B28C3AFEE0; proxyType = 1; remoteGlobalIDString = 68C0DC0B86307B5D15994EB7; remoteInfo = ArchiveCore; };
+		11809352A555BC659DD7F622 = {isa = PBXContainerItemProxy; containerPortal = 98F54143AB4E86B28C3AFEE0; proxyType = 1; remoteGlobalIDString = 324039BB09467B8942D97EF9; remoteInfo = QuickZipApp; };
+		83651105AE0A0481AAA0F23F = {isa = PBXContainerItemProxy; containerPortal = 98F54143AB4E86B28C3AFEE0; proxyType = 1; remoteGlobalIDString = 68C0DC0B86307B5D15994EB7; remoteInfo = ArchiveCore; };
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		20F664EB4D41F63420928CB7 /* qz_archive_bridge.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = "qz_archive_bridge.c"; path = "ArchiveCore/CLibArchive/qz_archive_bridge.c"; sourceTree = SOURCE_ROOT; };
+		1ABA12D0650828348E1DB8B7 /* qz_archive_bridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "qz_archive_bridge.h"; path = "ArchiveCore/CLibArchive/include/qz_archive_bridge.h"; sourceTree = SOURCE_ROOT; };
+		77B9A60CC0F31808A9758D08 /* module.modulemap */ = {isa = PBXFileReference; lastKnownFileType = text; name = "module.modulemap"; path = "ArchiveCore/CLibArchive/include/module.modulemap"; sourceTree = SOURCE_ROOT; };
+		5B532767AD5EDF5A640B700F /* ArchiveEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ArchiveEngine.swift"; path = "ArchiveCore/Engine/ArchiveEngine.swift"; sourceTree = SOURCE_ROOT; };
+		2B22B421C575A34A4610CC31 /* TaskProgress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TaskProgress.swift"; path = "ArchiveCore/Engine/TaskProgress.swift"; sourceTree = SOURCE_ROOT; };
+		376B234DF8B4E440388E0658 /* AtomicCommitter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AtomicCommitter.swift"; path = "ArchiveCore/FileIO/AtomicCommitter.swift"; sourceTree = SOURCE_ROOT; };
+		EAB998984914EFDD8A0638B6 /* DirFDWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DirFDWriter.swift"; path = "ArchiveCore/FileIO/DirFDWriter.swift"; sourceTree = SOURCE_ROOT; };
+		FE5E8EC4EBE8ED3F00483ACD /* DiskBudgetGuard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DiskBudgetGuard.swift"; path = "ArchiveCore/FileIO/DiskBudgetGuard.swift"; sourceTree = SOURCE_ROOT; };
+		DE55AC04FA830F2250BD57B0 /* SafePathValidator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SafePathValidator.swift"; path = "ArchiveCore/FileIO/SafePathValidator.swift"; sourceTree = SOURCE_ROOT; };
+		20939C458504A44F19C23634 /* SourceFingerprint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SourceFingerprint.swift"; path = "ArchiveCore/FileIO/SourceFingerprint.swift"; sourceTree = SOURCE_ROOT; };
+		733C396DE1F43D311F3CCC20 /* ArchiveModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ArchiveModels.swift"; path = "ArchiveCore/Models/ArchiveModels.swift"; sourceTree = SOURCE_ROOT; };
+		B84FD3D6E6185C5EB4A04BAA /* GlobalArchiveTaskCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "GlobalArchiveTaskCoordinator.swift"; path = "QuickZipApp/App/GlobalArchiveTaskCoordinator.swift"; sourceTree = SOURCE_ROOT; };
+		AF810D5DF153A53C5E48C95E /* LocalizedStrings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LocalizedStrings.swift"; path = "QuickZipApp/App/LocalizedStrings.swift"; sourceTree = SOURCE_ROOT; };
+		6024359395FF864647F01A41 /* QuickZipApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "QuickZipApp.swift"; path = "QuickZipApp/App/QuickZipApp.swift"; sourceTree = SOURCE_ROOT; };
+		8AC3DE2F84A45BD539A8C335 /* SecurityScopedBookmarkStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SecurityScopedBookmarkStore.swift"; path = "QuickZipApp/App/SecurityScopedBookmarkStore.swift"; sourceTree = SOURCE_ROOT; };
+		D68EDD6CC1227C22C8FC26A5 /* ArchiveWindowModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ArchiveWindowModel.swift"; path = "QuickZipApp/State/ArchiveWindowModel.swift"; sourceTree = SOURCE_ROOT; };
+		54C61F160884AB2A03978E06 /* AboutQuickZipView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AboutQuickZipView.swift"; path = "QuickZipApp/Views/AboutQuickZipView.swift"; sourceTree = SOURCE_ROOT; };
+		B4088615A43C07D5E7AF761A /* ArchiveBrowserView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ArchiveBrowserView.swift"; path = "QuickZipApp/Views/ArchiveBrowserView.swift"; sourceTree = SOURCE_ROOT; };
+		816799ECB2793D8EE1C67C11 /* EmptyDropView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "EmptyDropView.swift"; path = "QuickZipApp/Views/EmptyDropView.swift"; sourceTree = SOURCE_ROOT; };
+		F7BF4D4897190849B79900F2 /* ExtractSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ExtractSheet.swift"; path = "QuickZipApp/Views/ExtractSheet.swift"; sourceTree = SOURCE_ROOT; };
+		9A27090F36D7F7FE90386225 /* FileIconHelpers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "FileIconHelpers.swift"; path = "QuickZipApp/Views/FileIconHelpers.swift"; sourceTree = SOURCE_ROOT; };
+		76ED2EFBD88AA4DC9C362D61 /* MainWindowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "MainWindowView.swift"; path = "QuickZipApp/Views/MainWindowView.swift"; sourceTree = SOURCE_ROOT; };
+		2E43C10590BFC19AD568538D /* NewArchiveSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NewArchiveSheet.swift"; path = "QuickZipApp/Views/NewArchiveSheet.swift"; sourceTree = SOURCE_ROOT; };
+		42103D02DE477F39C313D181 /* PasswordSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PasswordSheet.swift"; path = "QuickZipApp/Views/PasswordSheet.swift"; sourceTree = SOURCE_ROOT; };
+		6B0C72FCEC48757E6A483823 /* TaskStatusCapsuleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TaskStatusCapsuleView.swift"; path = "QuickZipApp/Views/TaskStatusCapsuleView.swift"; sourceTree = SOURCE_ROOT; };
+		6BB6C89E39856A420CD187C3 /* WindowLifecycleBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "WindowLifecycleBridge.swift"; path = "QuickZipApp/Views/WindowLifecycleBridge.swift"; sourceTree = SOURCE_ROOT; };
+		01EFA273E6AD8F7CA9584717 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = "Assets.xcassets"; path = "QuickZipApp/Resources/Assets.xcassets"; sourceTree = SOURCE_ROOT; };
+		D72B835250276213EF4BF420 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; name = "InfoPlist.xcstrings"; path = "QuickZipApp/Resources/InfoPlist.xcstrings"; sourceTree = SOURCE_ROOT; };
+		378A5AA8143DCA0D0D6742CF /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; name = "Localizable.xcstrings"; path = "QuickZipApp/Resources/Localizable.xcstrings"; sourceTree = SOURCE_ROOT; };
+		C08EFB2CB11345D988655850 /* THIRD_PARTY_LICENSES.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "THIRD_PARTY_LICENSES.txt"; path = "Vendor/THIRD_PARTY_LICENSES.txt"; sourceTree = SOURCE_ROOT; };
+		E5C89A247686E8791C977B39 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = "Info.plist"; path = "QuickZipApp/Resources/Info.plist"; sourceTree = SOURCE_ROOT; };
+		8C6EA80C3F76F8852650B109 /* QuickZip.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; name = "QuickZip.entitlements"; path = "QuickZipApp/Resources/QuickZip.entitlements"; sourceTree = SOURCE_ROOT; };
+		3610FF080833A313560BA726 /* P0ProbeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "P0ProbeTests.swift"; path = "QuickZipTests/ArchiveCoreTests/P0ProbeTests.swift"; sourceTree = SOURCE_ROOT; };
+		623B2FF81A82FC0CD4E7AFBE /* P1EngineIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "P1EngineIntegrationTests.swift"; path = "QuickZipTests/ArchiveCoreTests/P1EngineIntegrationTests.swift"; sourceTree = SOURCE_ROOT; };
+		7102E5AEA6E112CCE0333941 /* FileIOTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "FileIOTests.swift"; path = "QuickZipTests/FileIOTests/FileIOTests.swift"; sourceTree = SOURCE_ROOT; };
+		A57592814FA5F0B8432EFD47 /* QuickZipAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "QuickZipAppTests.swift"; path = "QuickZipTests/QuickZipAppTests/QuickZipAppTests.swift"; sourceTree = SOURCE_ROOT; };
+		22155513165CA1961320F4FC /* libArchiveCore.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libArchiveCore.a; sourceTree = BUILT_PRODUCTS_DIR; };
+		42C8BCCDF62321CE51E3ACB7 /* Quick-zip.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Quick-zip.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		F4F695F37EC6204B0FFE9E0B /* QuickZipTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = QuickZipTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		F001BC2AF9EB5498B3360756 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (CF09C6FE78FC43EC02DD1B76, ); runOnlyForDeploymentPostprocessing = 0; };
+		F115AF690239BFBFCB7B4DE6 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (1E3F20828C318E964C7BE13B, ); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		ADCF10F76EBF2A74473E9DC4 = {isa = PBXGroup; children = (ADD9387DD3695E68E9E27752, E041F9C62A2BF99D9FD59D67, DFAB6F98C4AB285A4DF02F61, 00C45FD35CB0F9C5F764F070, ); sourceTree = "<group>"; };
+		00C45FD35CB0F9C5F764F070 /* Products */ = {isa = PBXGroup; children = (42C8BCCDF62321CE51E3ACB7, 22155513165CA1961320F4FC, F4F695F37EC6204B0FFE9E0B, ); name = Products; sourceTree = "<group>"; };
+		E041F9C62A2BF99D9FD59D67 /* ArchiveCore */ = {isa = PBXGroup; children = (20F664EB4D41F63420928CB7, 1ABA12D0650828348E1DB8B7, 77B9A60CC0F31808A9758D08, 5B532767AD5EDF5A640B700F, 2B22B421C575A34A4610CC31, 376B234DF8B4E440388E0658, EAB998984914EFDD8A0638B6, FE5E8EC4EBE8ED3F00483ACD, DE55AC04FA830F2250BD57B0, 20939C458504A44F19C23634, 733C396DE1F43D311F3CCC20, ); name = ArchiveCore; sourceTree = "<group>"; };
+		A024F06580C79B7582C3806A /* Resources */ = {isa = PBXGroup; children = (01EFA273E6AD8F7CA9584717, D72B835250276213EF4BF420, 378A5AA8143DCA0D0D6742CF, C08EFB2CB11345D988655850, E5C89A247686E8791C977B39, 8C6EA80C3F76F8852650B109, ); name = Resources; sourceTree = "<group>"; };
+		ADD9387DD3695E68E9E27752 /* QuickZipApp */ = {isa = PBXGroup; children = (B84FD3D6E6185C5EB4A04BAA, AF810D5DF153A53C5E48C95E, 6024359395FF864647F01A41, 8AC3DE2F84A45BD539A8C335, D68EDD6CC1227C22C8FC26A5, 54C61F160884AB2A03978E06, B4088615A43C07D5E7AF761A, 816799ECB2793D8EE1C67C11, F7BF4D4897190849B79900F2, 9A27090F36D7F7FE90386225, 76ED2EFBD88AA4DC9C362D61, 2E43C10590BFC19AD568538D, 42103D02DE477F39C313D181, 6B0C72FCEC48757E6A483823, 6BB6C89E39856A420CD187C3, A024F06580C79B7582C3806A, ); name = QuickZipApp; sourceTree = "<group>"; };
+		DFAB6F98C4AB285A4DF02F61 /* QuickZipTests */ = {isa = PBXGroup; children = (3610FF080833A313560BA726, 623B2FF81A82FC0CD4E7AFBE, 7102E5AEA6E112CCE0333941, A57592814FA5F0B8432EFD47, ); name = QuickZipTests; sourceTree = "<group>"; };
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		68C0DC0B86307B5D15994EB7 /* ArchiveCore */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CA8E9407B7425F7150F60AB6;
+			buildPhases = (ECA7BB8E00EDDE641F4625B8, );
+			buildRules = ();
+			dependencies = ();
+			name = ArchiveCore;
+			productName = ArchiveCore;
+			productReference = 22155513165CA1961320F4FC;
+			productType = "com.apple.product-type.library.static";
+		};
+		324039BB09467B8942D97EF9 /* QuickZipApp */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 23746EFE221170E24101FE05;
+			buildPhases = (8682261519D15BD64A9E5D31, F001BC2AF9EB5498B3360756, E28FAD8F60ECDED9B4AD087A, );
+			buildRules = ();
+			dependencies = (267E2602A3DCD9DE83D3496C, );
+			name = QuickZipApp;
+			productName = "Quick-zip";
+			productReference = 42C8BCCDF62321CE51E3ACB7;
+			productType = "com.apple.product-type.application";
+		};
+		357B37F140A64E06BC0C8E62 /* QuickZipTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D2BE3DDC22BFECC3C59645DA;
+			buildPhases = (B6F43314D0693B2B792DAE17, F115AF690239BFBFCB7B4DE6, );
+			buildRules = ();
+			dependencies = (AC56FEA34320AF0CEBFE18E6, 378706C161B266D288215CC9, );
+			name = QuickZipTests;
+			productName = QuickZipTests;
+			productReference = F4F695F37EC6204B0FFE9E0B;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		98F54143AB4E86B28C3AFEE0 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					357B37F140A64E06BC0C8E62 = { TestTargetID = 324039BB09467B8942D97EF9; };
+				};
+			};
+			buildConfigurationList = B0D3B7D22269663DD77FCD84;
+			compatibilityVersion = "Xcode 15.0";
+			developmentRegion = "zh-Hans";
+			hasScannedForEncodings = 0;
+			knownRegions = ("zh-Hans", en, Base, );
+			mainGroup = ADCF10F76EBF2A74473E9DC4;
+			productRefGroup = 00C45FD35CB0F9C5F764F070;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (68C0DC0B86307B5D15994EB7, 324039BB09467B8942D97EF9, 357B37F140A64E06BC0C8E62, );
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		E28FAD8F60ECDED9B4AD087A = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (E68153BB56376C2D0E000384, 94ACF9D6D16B7F5C1E117477, 45C7CA2841214B6CE3D5C904, 1E1043315FDB62DF6FFDD6BD, ); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		ECA7BB8E00EDDE641F4625B8 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (E61D98D1EC19D98871D528D8, E6A22E32A3C1C41E83DF3FDC, BD3ABCC4439F2844938D882F, F6B35ED75D73378D63606A76, B30A6DF1CBD795E49F0BC819, B7F7A020C3922E1BE28FD8F7, B17B12E0B30B6A5C5BB71C51, 737C63BC6063BD0AA024048B, 627206AEDEAE3A1DA6288B5A, ); runOnlyForDeploymentPostprocessing = 0; };
+		8682261519D15BD64A9E5D31 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (6849702245572060501E33EA, 3BC8EB57C4827BABF4E9AACD, D98077AB8DDBF7C3E4F7829A, B5482A524B2E0D660CD89D92, 8BC10C77F5595320973C224B, F4173CCF44BA326AE07C22F0, 3195EC1016BDD7FE3E99CAC3, 89A486C633263C4264E64DE8, 753BED889D15383963A91299, 9D102BE867EACB3016095960, EDBF13D64D92F1B60CAFB570, 648A3AC1463B787AEB7B09BB, 7AA1B8C9E486E90D543CC2BA, E9949787822D4298EB11A2B1, 2FE91DBDA974F33E36D9C8E9, ); runOnlyForDeploymentPostprocessing = 0; };
+		B6F43314D0693B2B792DAE17 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (0E7A9C2FB2E088892DCC97AB, 2223269B82CD1E5BB950DF38, C92DA3B191D5448FFE00632E, 4A4B44A7AF9489CAF1574A80, ); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		267E2602A3DCD9DE83D3496C = {isa = PBXTargetDependency; target = 68C0DC0B86307B5D15994EB7; targetProxy = 0E0E5008D0399E78DE8DA5DA; };
+		AC56FEA34320AF0CEBFE18E6 = {isa = PBXTargetDependency; target = 324039BB09467B8942D97EF9; targetProxy = 11809352A555BC659DD7F622; };
+		378706C161B266D288215CC9 = {isa = PBXTargetDependency; target = 68C0DC0B86307B5D15994EB7; targetProxy = 83651105AE0A0481AAA0F23F; };
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		6A7A9C00E9D82F8B527AF6B5 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ARCHS = arm64;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				DEAD_CODE_STRIPPING = YES;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		01172647D9872636A9E33D38 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ARCHS = arm64;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				DEAD_CODE_STRIPPING = YES;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				GCC_OPTIMIZATION_LEVEL = s;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				STRIP_INSTALLED_PRODUCT = YES;
+				DEPLOYMENT_POSTPROCESSING = YES;
+			};
+			name = Release;
+		};
+		6885D57146C0E9867FF042E3 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEFINES_MODULE = YES;
+				HEADER_SEARCH_PATHS = ("$(SRCROOT)/Vendor/prebuilt/arm64/include", "$(SRCROOT)/ArchiveCore/CLibArchive/include");
+				PRODUCT_MODULE_NAME = ArchiveCore;
+				PRODUCT_NAME = ArchiveCore;
+				SKIP_INSTALL = YES;
+				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/ArchiveCore/CLibArchive/include";
+			};
+			name = Debug;
+		};
+		823394EF4A0BD3887B377EA6 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEFINES_MODULE = YES;
+				HEADER_SEARCH_PATHS = ("$(SRCROOT)/Vendor/prebuilt/arm64/include", "$(SRCROOT)/ArchiveCore/CLibArchive/include");
+				PRODUCT_MODULE_NAME = ArchiveCore;
+				PRODUCT_NAME = ArchiveCore;
+				SKIP_INSTALL = YES;
+				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/ArchiveCore/CLibArchive/include";
+			};
+			name = Release;
+		};
+		967DE5DAE8F9C3546488D3FD /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = "QuickZipApp/Resources/QuickZip.entitlements";
+				CODE_SIGN_IDENTITY = "-";
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "QuickZipApp/Resources/Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = ("@executable_path/../Frameworks");
+				LIBRARY_SEARCH_PATHS = ("$(SRCROOT)/Vendor/prebuilt/arm64/lib");
+				OTHER_LDFLAGS = ("-larchive", "-llzma", "-lz", "-lbz2", "-liconv");
+				PRODUCT_BUNDLE_IDENTIFIER = com.altair.quickzip;
+				PRODUCT_MODULE_NAME = QuickZipApp;
+				PRODUCT_NAME = "Quick-zip";
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/ArchiveCore/CLibArchive/include";
+			};
+			name = Debug;
+		};
+		70A5F3AAC43D0790B57ED51A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = "QuickZipApp/Resources/QuickZip.entitlements";
+				CODE_SIGN_IDENTITY = "-";
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "QuickZipApp/Resources/Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = ("@executable_path/../Frameworks");
+				LIBRARY_SEARCH_PATHS = ("$(SRCROOT)/Vendor/prebuilt/arm64/lib");
+				OTHER_LDFLAGS = ("-larchive", "-llzma", "-lz", "-lbz2", "-liconv");
+				PRODUCT_BUNDLE_IDENTIFIER = com.altair.quickzip;
+				PRODUCT_MODULE_NAME = QuickZipApp;
+				PRODUCT_NAME = "Quick-zip";
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/ArchiveCore/CLibArchive/include";
+				ENABLE_TESTABILITY = NO;
+			};
+			name = Release;
+		};
+		7A6254D73776E919A898BF59 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "-";
+				GENERATE_INFOPLIST_FILE = YES;
+				LIBRARY_SEARCH_PATHS = ("$(SRCROOT)/Vendor/prebuilt/arm64/lib");
+				OTHER_LDFLAGS = ("-larchive", "-llzma", "-lz", "-lbz2", "-liconv");
+				PRODUCT_BUNDLE_IDENTIFIER = com.altair.quickzip.tests;
+				PRODUCT_MODULE_NAME = QuickZipTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/ArchiveCore/CLibArchive/include";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Quick-zip.app/Contents/MacOS/Quick-zip";
+			};
+			name = Debug;
+		};
+		7EB3E2C335E8159349623C2B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "-";
+				GENERATE_INFOPLIST_FILE = YES;
+				LIBRARY_SEARCH_PATHS = ("$(SRCROOT)/Vendor/prebuilt/arm64/lib");
+				OTHER_LDFLAGS = ("-larchive", "-llzma", "-lz", "-lbz2", "-liconv");
+				PRODUCT_BUNDLE_IDENTIFIER = com.altair.quickzip.tests;
+				PRODUCT_MODULE_NAME = QuickZipTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/ArchiveCore/CLibArchive/include";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Quick-zip.app/Contents/MacOS/Quick-zip";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		B0D3B7D22269663DD77FCD84 = {isa = XCConfigurationList; buildConfigurations = (6A7A9C00E9D82F8B527AF6B5, 01172647D9872636A9E33D38, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		CA8E9407B7425F7150F60AB6 = {isa = XCConfigurationList; buildConfigurations = (6885D57146C0E9867FF042E3, 823394EF4A0BD3887B377EA6, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		23746EFE221170E24101FE05 = {isa = XCConfigurationList; buildConfigurations = (967DE5DAE8F9C3546488D3FD, 70A5F3AAC43D0790B57ED51A, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		D2BE3DDC22BFECC3C59645DA = {isa = XCConfigurationList; buildConfigurations = (7A6254D73776E919A898BF59, 7EB3E2C335E8159349623C2B, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+/* End XCConfigurationList section */
+	};
+	rootObject = 98F54143AB4E86B28C3AFEE0;
+}

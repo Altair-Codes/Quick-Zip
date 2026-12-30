@@ -1,0 +1,540 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "app.name" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Quick-zip" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "便捷 zip" } }
+      }
+    },
+    "toolbar.new_archive" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "New Archive" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "新建压缩包" } }
+      }
+    },
+    "toolbar.open" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Open" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "打开" } }
+      }
+    },
+    "toolbar.extract" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Extract..." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "解压…" } }
+      }
+    },
+    "toolbar.extract_selected" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Extract Selected..." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "解压所选…" } }
+      }
+    },
+    "toolbar.extract_all" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Extract All..." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "全部解压…" } }
+      }
+    },
+    "toolbar.search_prompt" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Search archive" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "搜索归档" } }
+      }
+    },
+    "empty.prompt" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Drop an archive to open, or drop files to compress" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "拖入压缩包打开，或拖入文件开始压缩" } }
+      }
+    },
+    "empty.open_button" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Open…" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "打开…" } }
+      }
+    },
+    "empty.drop_hint_archive" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Release to open or create archive" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "松开以打开压缩包或开始压缩" } }
+      }
+    },
+    "sidebar.archive_root" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Archive" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "归档" } }
+      }
+    },
+    "table.column.name" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Name" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "名称" } }
+      }
+    },
+    "table.column.size" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Size" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "大小" } }
+      }
+    },
+    "table.column.modified" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Modified" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "修改时间" } }
+      }
+    },
+    "status.items_count" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "%lld items" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "%lld 项" } }
+      }
+    },
+    "status.item_single" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "1 item" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "1 项" } }
+      }
+    },
+    "status.selected_count" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "%lld selected" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "已选择 %lld 项" } }
+      }
+    },
+    "status.search_matches" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "%lld matches" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "找到 %lld 项" } }
+      }
+    },
+    "status.other_window_busy" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Another task is running" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "另一个归档任务正在运行" } }
+      }
+    },
+    "encoding.label" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Encoding" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "文件名编码" } }
+      }
+    },
+    "encoding.auto" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Auto" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "自动" } }
+      }
+    },
+    "encoding.gbk" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "GBK (Simplified Chinese)" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "GBK（简体中文）" } }
+      }
+    },
+    "encoding.cp437" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "CP437 (DOS / OEM)" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "CP437" } }
+      }
+    },
+    "encoding.shift_jis" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Shift-JIS (Japanese)" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "Shift-JIS（日文）" } }
+      }
+    },
+    "single_stream.subtitle" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Single-file compressed stream · Extracts to %@" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "单文件压缩流 · 解压后输出为 %@" } }
+      }
+    },
+    "new_sheet.title" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "New Archive" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "新建压缩包" } }
+      }
+    },
+    "new_sheet.name" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Name" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "名称" } }
+      }
+    },
+    "new_sheet.default_multi_name" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Archive" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "归档" } }
+      }
+    },
+    "new_sheet.format" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Format" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "格式" } }
+      }
+    },
+    "new_sheet.level" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Compression" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "压缩级别" } }
+      }
+    },
+    "level.fast" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Fast" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "快速" } }
+      }
+    },
+    "level.standard" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Standard" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "标准" } }
+      }
+    },
+    "level.high" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "High" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "高压缩" } }
+      }
+    },
+    "level.fast.help" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Prioritize completion speed" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "优先完成速度" } }
+      }
+    },
+    "level.standard.help" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Balanced speed and size" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "速度与体积均衡" } }
+      }
+    },
+    "level.high.help" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Prioritize smaller archive size" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "优先减小体积" } }
+      }
+    },
+    "new_sheet.files_header" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Files to Compress" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "待压缩文件" } }
+      }
+    },
+    "new_sheet.files_empty" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Click + or drop files here" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "点击 + 添加，或拖入文件与文件夹" } }
+      }
+    },
+    "new_sheet.save_to" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Save to" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "存到" } }
+      }
+    },
+    "new_sheet.choose" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Choose…" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "选择…" } }
+      }
+    },
+    "new_sheet.not_selected" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Choose destination folder…" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "请选择保存位置…" } }
+      }
+    },
+    "new_sheet.needs_confirm" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Click \"Choose…\" to grant write access to this folder" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "请点击「选择…」确认目标目录写入权限" } }
+      }
+    },
+    "new_sheet.ignore_macos_meta" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Ignore macOS metadata (.DS_Store, __MACOSX)" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "忽略 macOS 元数据" } }
+      }
+    },
+    "new_sheet.compress" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Compress" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "压缩" } }
+      }
+    },
+    "new_sheet.validation.empty_files" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Add at least one file or folder" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "请至少添加一个待压缩文件或文件夹" } }
+      }
+    },
+    "new_sheet.validation.invalid_name" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Enter a valid archive name" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "请输入有效的压缩包名称" } }
+      }
+    },
+    "new_sheet.validation.duplicate_names" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Remove duplicate file names before compressing" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "待压缩列表中存在同名项，请先移除冲突项" } }
+      }
+    },
+    "new_sheet.validation.no_destination" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Confirm destination folder via Choose…" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "请先通过「选择…」确认保存位置" } }
+      }
+    },
+    "new_sheet.validation.engine_busy" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Wait for the current archive task to finish" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "当前已有归档任务正在运行，请稍候" } }
+      }
+    },
+    "extract_sheet.title" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Extract Archive" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "解压压缩包" } }
+      }
+    },
+    "extract_sheet.scope" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Items" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "解压范围" } }
+      }
+    },
+    "extract_sheet.scope.all" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "All items" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "全部内容" } }
+      }
+    },
+    "extract_sheet.scope.selected" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Selected (%lld)" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "所选项目（%lld 项）" } }
+      }
+    },
+    "extract_sheet.output_preview" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Will create \"%@\" (existing names auto-numbered)" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "将新建「%@」（若重名自动递增编号，不覆盖既有文件）" } }
+      }
+    },
+    "extract_sheet.extract_button" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Extract" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "解压" } }
+      }
+    },
+    "password_sheet.title" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Password Required" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "输入密码" } }
+      }
+    },
+    "password_sheet.prompt" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Enter the password to extract \"%@\"." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "请输入密码以解压「%@」。" } }
+      }
+    },
+    "password_sheet.placeholder" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Password" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "密码" } }
+      }
+    },
+    "password_sheet.continue" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Continue" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "继续" } }
+      }
+    },
+    "common.cancel" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Cancel" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "取消" } }
+      }
+    },
+    "common.ok" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "OK" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "好" } }
+      }
+    },
+    "common.reveal_in_finder" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Show in Finder" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "在 Finder 中显示" } }
+      }
+    },
+    "task.preparing" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Preparing…" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "准备中…" } }
+      }
+    },
+    "task.extracting" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Extracting…" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "正在解压…" } }
+      }
+    },
+    "task.compressing" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Compressing…" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "正在压缩…" } }
+      }
+    },
+    "task.finalizing" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Writing result…" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "正在写入结果…" } }
+      }
+    },
+    "task.cancelling" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Cancelling…" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "正在取消…" } }
+      }
+    },
+    "task.succeeded.extract" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Extracted" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "解压完成" } }
+      }
+    },
+    "task.succeeded.create" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Archive created" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "压缩完成" } }
+      }
+    },
+    "task.cancelled" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Cancelled" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "已取消" } }
+      }
+    },
+    "task.failed" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Failed" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "操作失败" } }
+      }
+    },
+    "close_guard.title" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "An archive task is still running" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "归档任务仍在运行" } }
+      }
+    },
+    "close_guard.message" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Closing this window will cancel the active task and clean up its temporary files. Existing files will not be affected." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "关闭此窗口将取消当前任务并清理暂存文件，已有文件不受影响。" } }
+      }
+    },
+    "close_guard.cancel_and_close" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Cancel Task & Close" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "取消任务并关闭" } }
+      }
+    },
+    "close_guard.keep_open" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Keep Window" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "保留窗口" } }
+      }
+    },
+    "error.password_incorrect_or_corrupt" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Incorrect password, or the archive is damaged." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "密码不正确，或压缩包已损坏" } }
+      }
+    },
+    "error.memory_budget_exceeded" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "This archive requires more memory to extract." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "此压缩包需要更多解压内存" } }
+      }
+    },
+    "error.unsupported_format" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "This archive format or variant is not supported." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "不支持此压缩包格式或加密变体" } }
+      }
+    },
+    "error.permission_denied" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Permission denied. Please re-select the file or destination folder." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "权限不足，请重新选择文件或目标目录" } }
+      }
+    },
+    "error.insufficient_space" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Not enough free disk space on the destination volume." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "目标磁盘可用空间不足" } }
+      }
+    },
+    "error.source_changed" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The source file changed while reading. Please reopen it." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "源文件在任务期间发生变化，请重新打开" } }
+      }
+    },
+    "error.unsafe_entry" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Blocked unsafe path or link entry in archive." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "压缩包包含不安全的路径或链接条目，已拒绝解压" } }
+      }
+    },
+    "error.path_collision" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Conflicting duplicate or case-colliding file names inside archive." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "压缩包内存在同名或大小写冲突的条目" } }
+      }
+    },
+    "error.corrupted_or_checksum" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The archive is damaged or failed integrity verification." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "压缩包已损坏或完整性校验失败" } }
+      }
+    },
+    "error.unsupported_fs_commit" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Destination volume does not support safe non-overwriting commit." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "目标文件系统不支持安全无覆盖提交" } }
+      }
+    },
+    "about.title" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "About Quick-zip" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "关于便捷 zip" } }
+      }
+    },
+    "about.tagline" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Lightweight, free, offline macOS archive utility. No account, no ads." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "轻量、免费、纯离线 macOS 压缩工具，无需账号、无广告。" } }
+      }
+    },
+    "about.licenses" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Third-Party Licenses" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "第三方开源许可" } }
+      }
+    },
+    "menu.view.encoding" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Filename Encoding" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "文件名编码" } }
+      }
+    }
+  },
+  "version" : "1.0"
+}

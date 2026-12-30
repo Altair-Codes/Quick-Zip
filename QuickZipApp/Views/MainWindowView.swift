@@ -1,0 +1,251 @@
+import AppKit
+import ArchiveCore
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct MainWindowHostView: View {
+    @State private var model = ArchiveWindowModel()
+
+    var body: some View {
+        MainWindowView(model: model, coordinator: GlobalArchiveTaskCoordinator.shared)
+            .focusedSceneValue(\.archiveWindowModel, model)
+            .background(
+                WindowLifecycleBridge(windowID: model.windowID) {
+                    AppIncomingFileRouter.shared.unregister(windowID: model.windowID)
+                    model.closeArchiveSession()
+                    GlobalArchiveTaskCoordinator.shared.windowDidClose(model.windowID)
+                }
+            )
+            .onAppear {
+                AppIncomingFileRouter.shared.register(model)
+            }
+    }
+}
+
+struct MainWindowView: View {
+    @Bindable var model: ArchiveWindowModel
+    @Bindable var coordinator: GlobalArchiveTaskCoordinator
+
+    @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
+    @State private var isWindowDropTargeted = false
+    @State private var isNewArchiveDropTargeted = false
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var folderSelectionBinding: Binding<String?> {
+        Binding(
+            get: { model.selectedFolderPath },
+            set: { newValue in
+                if let val = newValue {
+                    model.selectedFolderPath = val
+                }
+            }
+        )
+    }
+
+    private var windowPasswordChallengeBinding: Binding<PendingPasswordChallenge?> {
+        Binding(
+            get: {
+                guard let challenge = coordinator.pendingPasswordChallenge,
+                      challenge.ownerWindowID == model.windowID else { return nil }
+                return challenge
+            },
+            set: { newValue in
+                if newValue == nil, coordinator.pendingPasswordChallenge?.ownerWindowID == model.windowID {
+                    coordinator.cancelPasswordChallenge()
+                }
+            }
+        )
+    }
+
+    var body: some View {
+        NavigationSplitView(columnVisibility: $columnVisibility) {
+            sidebarView
+                .navigationSplitViewColumnWidth(min: 175, ideal: 200, max: 260)
+        } detail: {
+            VStack(spacing: 0) {
+                if model.hasOpenArchive || model.isLoadingArchive {
+                    ArchiveBrowserView(
+                        model: model,
+                        isEngineBusy: coordinator.isEngineBusy
+                    )
+                } else {
+                    EmptyDropView(
+                        isDropTargeted: isWindowDropTargeted,
+                        isEngineBusy: coordinator.isEngineBusy,
+                        loadErrorMessage: model.loadErrorMessage,
+                        onOpen: { model.presentOpenPanel() },
+                        onNewArchive: { model.presentNewArchiveSheet() }
+                    )
+                }
+
+                BottomStatusBarView(
+                    windowID: model.windowID,
+                    visibleItemCount: model.visibleRows.count,
+                    selectedCount: model.selectedEntryIDs.count,
+                    isSearching: model.isSearching,
+                    hasOpenArchive: model.hasOpenArchive,
+                    capsuleState: coordinator.capsuleState(for: model.windowID),
+                    isOtherWindowBusy: coordinator.isBusyForOtherWindow(model.windowID),
+                    onCancelTask: { coordinator.cancelActiveTask() },
+                    onDismissCapsule: { coordinator.dismissCompletedCapsule(for: model.windowID) }
+                )
+            }
+            .overlay {
+                if isWindowDropTargeted && model.hasOpenArchive {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(Color.accentColor.opacity(0.7), lineWidth: 2.5)
+                        .background(Color.accentColor.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .padding(8)
+                        .allowsHitTesting(false)
+                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.14), value: isWindowDropTargeted)
+                }
+            }
+        }
+        .navigationTitle("")
+        .searchable(
+            text: $model.searchQuery,
+            placement: .toolbar,
+            prompt: L10n.text("toolbar.search_prompt")
+        )
+        .toolbar {
+            ToolbarItem(placement: .navigation) {
+                HStack(spacing: 6) {
+                    Image(systemName: "archivebox")
+                        .font(.system(size: 14, weight: .medium))
+                    Text(L10n.text("app.name"))
+                        .font(.system(size: 13, weight: .semibold))
+                }
+                .foregroundStyle(.primary)
+                .padding(.trailing, 4)
+            }
+
+            ToolbarItemGroup(placement: .primaryAction) {
+                Button {
+                    model.presentNewArchiveSheet()
+                } label: {
+                    Label(L10n.text("toolbar.new_archive"), systemImage: "doc.badge.plus")
+                }
+                .labelStyle(.titleAndIcon)
+                .disabled(coordinator.isEngineBusy)
+                .onDrop(of: [.fileURL], isTargeted: $isNewArchiveDropTargeted) { providers in
+                    handleDropProviders(providers, forceCreateArchive: true)
+                }
+
+                Button {
+                    model.presentOpenPanel()
+                } label: {
+                    Label(L10n.text("toolbar.open"), systemImage: "folder")
+                }
+                .labelStyle(.titleAndIcon)
+            }
+
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    model.presentExtractSheet(preferSelected: false)
+                } label: {
+                    Label(L10n.text("toolbar.extract"), systemImage: "arrow.down.to.line")
+                }
+                .labelStyle(.titleAndIcon)
+                .buttonStyle(.borderedProminent)
+                .disabled(!model.canExtract || coordinator.isEngineBusy)
+            }
+        }
+        .onDrop(of: [.fileURL], isTargeted: $isWindowDropTargeted) { providers in
+            handleDropProviders(providers, forceCreateArchive: false)
+        }
+        .sheet(item: $model.activeSheet) { sheet in
+            switch sheet {
+            case .newArchive(let initialInputs):
+                NewArchiveSheet(
+                    windowID: model.windowID,
+                    initialInputs: initialInputs,
+                    coordinator: coordinator
+                )
+            case .extract(let preferSelected):
+                if let archiveURL = model.archiveURL, let inspection = model.inspection {
+                    ExtractSheet(
+                        windowID: model.windowID,
+                        archiveURL: archiveURL,
+                        inspection: inspection,
+                        selectedEntryIDs: model.selectedEntryIDs,
+                        preferSelected: preferSelected,
+                        encoding: model.selectedEncoding,
+                        coordinator: coordinator
+                    )
+                }
+            }
+        }
+        .sheet(item: windowPasswordChallengeBinding) { challenge in
+            PasswordSheet(
+                archiveName: challenge.archiveURL.lastPathComponent,
+                errorMessage: challenge.errorMessage,
+                onSubmit: { password in
+                    coordinator.submitPassword(password)
+                },
+                onCancel: {
+                    coordinator.cancelPasswordChallenge()
+                }
+            )
+        }
+    }
+
+    /// Sidebar starts directly with the single collapsible `归档 / Archive` root node (no duplicate header).
+    @ViewBuilder
+    private var sidebarView: some View {
+        if model.hasOpenArchive && !model.rootFolderNodes.isEmpty && !(model.inspection?.isSingleFileStream ?? false) {
+            List(model.rootFolderNodes, children: \.children, selection: folderSelectionBinding) { node in
+                Label(
+                    node.name,
+                    systemImage: node.id.isEmpty ? "archivebox" : "folder"
+                )
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .tag(node.id)
+            }
+            .listStyle(.sidebar)
+            .padding(.top, 4)
+        } else {
+            List {
+                EmptyView()
+            }
+            .listStyle(.sidebar)
+        }
+    }
+
+    private func handleDropProviders(_ providers: [NSItemProvider], forceCreateArchive: Bool) -> Bool {
+        let validProviders = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }
+        guard !validProviders.isEmpty else { return false }
+
+        Task {
+            var urls: [URL] = []
+            for provider in validProviders {
+                if let url = await loadDroppedFileURL(from: provider) {
+                    urls.append(url)
+                }
+            }
+            if !urls.isEmpty {
+                await MainActor.run {
+                    model.handleIncomingURLs(urls, forceCreateArchive: forceCreateArchive)
+                }
+            }
+        }
+        return true
+    }
+
+    private func loadDroppedFileURL(from provider: NSItemProvider) async -> URL? {
+        await withCheckedContinuation { continuation in
+            provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
+                if let data = item as? Data, let url = URL(dataRepresentation: data, relativeTo: nil) {
+                    continuation.resume(returning: url)
+                } else if let url = item as? URL {
+                    continuation.resume(returning: url)
+                } else if let str = item as? String, let url = URL(string: str) {
+                    continuation.resume(returning: url)
+                } else {
+                    continuation.resume(returning: nil)
+                }
+            }
+        }
+    }
+}
