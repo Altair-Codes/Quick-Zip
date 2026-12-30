@@ -246,6 +246,90 @@ do {
             metrics: metrics
         ))
 
+    case "leak-loop":
+        let rounds = Int(parseFlag(args, name: "--rounds") ?? "30") ?? 30
+        let tmpRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("QuickZipLeakLoop-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tmpRoot, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpRoot) }
+
+        let srcDir = tmpRoot.appendingPathComponent("src", isDirectory: true)
+        let outDir = tmpRoot.appendingPathComponent("out", isDirectory: true)
+        try FileManager.default.createDirectory(at: srcDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+        try Data(String(repeating: "Quick-zip leak loop test line 0123456789\n", count: 800).utf8)
+            .write(to: srcDir.appendingPathComponent("doc.txt"))
+        try Data(repeating: 0x5A, count: 64 * 1024)
+            .write(to: srcDir.appendingPathComponent("blob.bin"))
+
+        func runRound(_ r: Int) throws {
+            try autoreleasepool {
+                let fmt: WritableArchiveFormat = (r % 3 == 0) ? .zip : ((r % 3 == 1) ? .sevenZip : .tarGz)
+                let created = try engine.create(CreateRequest(
+                    inputURLs: [srcDir],
+                    destinationDirectory: outDir,
+                    baseName: "Loop_\(r)",
+                    format: fmt,
+                    level: .fast
+                ))
+                _ = try engine.inspect(url: created.outputURL)
+                _ = try engine.list(url: created.outputURL)
+
+                if r % 6 == 0 {
+                    // Cancelled extract branch
+                    let tok = CancellationToken()
+                    tok.cancel()
+                    _ = try? engine.extract(ExtractRequest(archiveURL: created.outputURL, destinationDirectory: outDir), cancellation: tok)
+                } else if r % 6 == 3 {
+                    // Corrupted truncated archive branch
+                    let badURL = tmpRoot.appendingPathComponent("broken_\(r).zip")
+                    let raw = try Data(contentsOf: created.outputURL)
+                    try raw.prefix(max(16, raw.count / 3)).write(to: badURL)
+                    _ = try? engine.extract(ExtractRequest(archiveURL: badURL, destinationDirectory: outDir))
+                    try? FileManager.default.removeItem(at: badURL)
+                } else {
+                    let extracted = try engine.extract(ExtractRequest(archiveURL: created.outputURL, destinationDirectory: outDir))
+                    try FileManager.default.removeItem(at: extracted.outputURL)
+                }
+                try FileManager.default.removeItem(at: created.outputURL)
+            }
+        }
+
+        func openFDs() -> Int {
+            (try? FileManager.default.contentsOfDirectory(atPath: "/dev/fd").count) ?? 0
+        }
+
+        for r in 0..<3 { try runRound(r) }
+        let warmupFP = currentPhysicalFootprintBytes()
+        let warmupFD = openFDs()
+
+        var checkpoints: [[String: Double]] = []
+        for r in 1...rounds {
+            try runRound(r + 3)
+            if r == 10 || r == 20 || r == rounds {
+                let fp = currentPhysicalFootprintBytes()
+                checkpoints.append([
+                    "round": Double(r),
+                    "footprintMiB": (Double(fp) / (1024 * 1024) * 100).rounded() / 100,
+                    "deltaMiB": (Double(Int64(fp) - Int64(warmupFP)) / (1024 * 1024) * 100).rounded() / 100,
+                    "openFDs": Double(openFDs()),
+                ])
+            }
+        }
+
+        struct LeakLoopReport: Codable {
+            let rounds: Int
+            let warmupFootprintMiB: Double
+            let warmupOpenFDs: Int
+            let checkpoints: [[String: Double]]
+        }
+        printJSON(LeakLoopReport(
+            rounds: rounds,
+            warmupFootprintMiB: (Double(warmupFP) / (1024 * 1024) * 100).rounded() / 100,
+            warmupOpenFDs: warmupFD,
+            checkpoints: checkpoints
+        ))
+
     default:
         fputs("Unknown command: \(cmd)\n", stderr)
         exit(2)

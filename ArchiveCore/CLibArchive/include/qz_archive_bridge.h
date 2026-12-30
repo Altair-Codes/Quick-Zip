@@ -55,7 +55,8 @@ typedef enum {
     QZ_STATUS_ERR_CORRUPT = -6,
     QZ_STATUS_ERR_CANCELLED = -7,
     QZ_STATUS_ERR_IO = -8,
-    QZ_STATUS_ERR_INTERNAL = -9
+    QZ_STATUS_ERR_INTERNAL = -9,
+    QZ_STATUS_ERR_CHECKSUM = -10
 } qz_status_t;
 
 typedef struct {
@@ -87,6 +88,7 @@ typedef struct qz_reader qz_reader_t;
 typedef struct qz_writer qz_writer_t;
 
 typedef bool (*qz_cancel_check_fn)(void *ctx);
+typedef void (*qz_progress_fn)(uint64_t delta_bytes, void *ctx);
 
 const char *qz_libarchive_version(void);
 const char *qz_liblzma_version(void);
@@ -173,11 +175,13 @@ qz_status_t qz_writer_write_file_from_fd(
     int64_t file_size,
     int64_t mtime_sec,
     uint32_t mode,
-    bool force_store_for_entry, /* ZIP only: per-entry store override (reserved for media fast-path) */
+    bool force_store_for_entry, /* ZIP only: per-entry store override for pre-compressed media in fast mode */
     void *io_buffer,
     size_t io_buffer_size,
     qz_cancel_check_fn cancel_fn,
     void *cancel_ctx,
+    qz_progress_fn progress_fn,
+    void *progress_ctx,
     uint64_t *out_bytes_written,
     char *err_buf,
     size_t err_buf_len

@@ -51,6 +51,7 @@ let package = Package(
             ],
             sources: [
                 "Models",
+                "FileIO",
                 "Engine",
             ]
         ),
@@ -63,6 +64,11 @@ let package = Package(
             name: "ArchiveCoreTests",
             dependencies: ["ArchiveCore"],
             path: "QuickZipTests/ArchiveCoreTests"
+        ),
+        .testTarget(
+            name: "FileIOTests",
+            dependencies: ["ArchiveCore"],
+            path: "QuickZipTests/FileIOTests"
         ),
     ]
 )

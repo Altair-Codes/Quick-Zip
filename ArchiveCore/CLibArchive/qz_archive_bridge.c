@@ -25,6 +25,8 @@ struct qz_reader {
 struct qz_writer {
     struct archive *a;
     qz_write_format_t format;
+    bool default_store;
+    bool currently_store;
     bool closed;
 };
 
@@ -95,6 +97,12 @@ static qz_status_t classify_archive_error(struct archive *a, int r, bool has_pas
                                 contains_ci(msg, "inflate") ||
                                 contains_ci(msg, "decryption")))) {
             return QZ_STATUS_ERR_PASSWORD_OR_CORRUPT;
+        }
+        if (contains_ci(msg, "CRC") ||
+            contains_ci(msg, "checksum") ||
+            contains_ci(msg, "BLAKE2") ||
+            contains_ci(msg, "bad Authentication")) {
+            return QZ_STATUS_ERR_CHECKSUM;
         }
         if (contains_ci(msg, "Unrecognized archive format") ||
             contains_ci(msg, "Unsupported") ||
@@ -743,6 +751,8 @@ qz_status_t qz_writer_open(
     }
     writer->a = a;
     writer->format = format;
+    writer->default_store = (format == QZ_WRITE_FORMAT_ZIP) && (zip_store_only || clamped_level == 0);
+    writer->currently_store = writer->default_store;
     writer->closed = false;
     *out_writer = writer;
     return QZ_STATUS_OK;
@@ -790,15 +800,29 @@ qz_status_t qz_writer_write_file_from_fd(
     size_t io_buffer_size,
     qz_cancel_check_fn cancel_fn,
     void *cancel_ctx,
+    qz_progress_fn progress_fn,
+    void *progress_ctx,
     uint64_t *out_bytes_written,
     char *err_buf,
     size_t err_buf_len
 ) {
-    (void)force_store_for_entry;
     if (!writer || !writer->a || !archive_path || !io_buffer || io_buffer_size == 0) {
         return QZ_STATUS_ERR_INTERNAL;
     }
     if (out_bytes_written) *out_bytes_written = 0;
+
+    if (writer->format == QZ_WRITE_FORMAT_ZIP && !writer->default_store) {
+        bool want_store = force_store_for_entry;
+        if (want_store != writer->currently_store) {
+            int cr = want_store
+                ? archive_write_zip_set_compression_store(writer->a)
+                : archive_write_zip_set_compression_deflate(writer->a);
+            if (cr != ARCHIVE_OK) {
+                return classify_archive_error(writer->a, cr, false, err_buf, err_buf_len);
+            }
+            writer->currently_store = want_store;
+        }
+    }
 
     struct archive_entry *entry = archive_entry_new();
     if (!entry) return QZ_STATUS_ERR_INTERNAL;
@@ -846,6 +870,9 @@ qz_status_t qz_writer_write_file_from_fd(
             ptr += nwritten;
             rem -= (size_t)nwritten;
             total_written += (uint64_t)nwritten;
+            if (progress_fn && nwritten > 0) {
+                progress_fn((uint64_t)nwritten, progress_ctx);
+            }
         }
     }
 

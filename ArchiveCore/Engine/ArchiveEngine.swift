@@ -1,6 +1,6 @@
 import CLibArchive
-import Foundation
 import Darwin
+import Foundation
 
 public struct EngineVersions: Sendable, Codable {
     public let libarchive: String
@@ -68,6 +68,14 @@ public struct CreateSummary: Sendable, Codable {
 public struct ArchiveEngine: Sendable {
     public let config: ArchiveEngineConfig
 
+    /// Known already-compressed extensions that gain ~40x speed & ~98% CPU reduction using ZIP Store in fast mode.
+    private static let preCompressedMediaExtensions: Set<String> = [
+        "jpg", "jpeg", "png", "webp", "heic", "heif", "gif", "avif",
+        "mp4", "m4v", "mov", "mkv", "webm", "avi",
+        "mp3", "aac", "m4a", "ogg", "opus", "flac",
+        "zip", "7z", "rar", "gz", "tgz", "xz", "txz", "bz2", "tbz2", "zst", "lz4", "dmg", "pkg"
+    ]
+
     public init(config: ArchiveEngineConfig = ArchiveEngineConfig()) {
         self.config = config
     }
@@ -78,6 +86,8 @@ public struct ArchiveEngine: Sendable {
             liblzma: String(cString: qz_liblzma_version())
         )
     }
+
+    // MARK: - Inspect & List
 
     public func inspect(url: URL) throws -> ArchiveInspection {
         var info = qz_inspect_info_t()
@@ -92,8 +102,6 @@ public struct ArchiveEngine: Sendable {
         let errMsg = extractCString(from: info.error_message)
 
         if status != QZ_STATUS_OK {
-            // If we identified the container format but headers are encrypted (e.g., encrypted RAR5/7z),
-            // return structured inspection so callers know it is an unsupported encrypted variant.
             if let knownFmt = fmt, info.has_encrypted_headers {
                 return ArchiveInspection(
                     format: knownFmt,
@@ -137,7 +145,9 @@ public struct ArchiveEngine: Sendable {
         url: URL,
         encoding: FilenameEncoding = .auto,
         password: String? = nil,
-        cancellation: CancellationToken? = nil
+        maxEntries: Int = ResourceBudget.default.maxEntries,
+        cancellation: CancellationToken? = nil,
+        onBatch: (([ArchiveEntry]) -> Void)? = nil
     ) throws -> [ArchiveEntry] {
         var readerPtr: OpaquePointer?
         var errBuf = [CChar](repeating: 0, count: 512)
@@ -155,7 +165,11 @@ public struct ArchiveEngine: Sendable {
         }
         defer { qz_reader_close(reader) }
 
-        var entries: [ArchiveEntry] = []
+        var allEntries: [ArchiveEntry] = []
+        var batch: [ArchiveEntry] = []
+        let batchSize = 500
+        batch.reserveCapacity(batchSize)
+
         while true {
             if cancellation?.isCancelled == true {
                 throw ArchiveError.cancelled
@@ -171,6 +185,10 @@ public struct ArchiveEngine: Sendable {
                 throw mapStatus(st, message: cString(errBuf))
             }
 
+            if allEntries.count >= maxEntries {
+                throw ArchiveError.budgetExceeded("Archive contains more than \(maxEntries) entries")
+            }
+
             let path = rawEntry.pathname.map { String(cString: $0) } ?? ""
             let entry = ArchiveEntry(
                 id: rawEntry.entry_id,
@@ -181,20 +199,639 @@ public struct ArchiveEngine: Sendable {
                 isEncrypted: rawEntry.is_encrypted,
                 hasHardlink: rawEntry.has_hardlink
             )
-            entries.append(entry)
+            allEntries.append(entry)
+            if onBatch != nil {
+                batch.append(entry)
+                if batch.count >= batchSize {
+                    onBatch?(batch)
+                    batch.removeAll(keepingCapacity: true)
+                }
+            }
 
             let skipStatus = qz_reader_skip_data(reader, &errBuf, errLen)
             if skipStatus != QZ_STATUS_OK && skipStatus != QZ_STATUS_EOF {
-                // Skipping encrypted data on list shouldn't fail listing if headers are readable
                 if skipStatus != QZ_STATUS_ERR_PASSWORD_REQUIRED {
                     throw mapStatus(skipStatus, message: cString(errBuf))
                 }
             }
         }
-        return entries
+
+        if !batch.isEmpty {
+            onBatch?(batch)
+        }
+        return allEntries
     }
 
-    /// P0 streaming extraction (writes to destination directory; full FileIO hardening is wired in P1).
+    // MARK: - Production Safe Transactional Extract
+
+    /// Extracts an archive safely via exclusive same-volume staging, FD-confined writes,
+    /// path/collision/budget/source-fingerprint guards, and atomic non-overwriting commit.
+    public func extract(
+        _ request: ExtractRequest,
+        cancellation: CancellationToken = CancellationToken(),
+        onProgress: @escaping @Sendable (TaskProgress) -> Void = { _ in }
+    ) throws -> ExtractResult {
+        let throttler = ProgressThrottler(maxFrequencyHz: 5.0, sink: onProgress)
+        defer { throttler.stop() }
+
+        func emit(_ phase: TaskPhase, bytes: UInt64 = 0, totalBytes: UInt64? = nil, items: Int = 0, totalItems: Int? = nil, itemName: String? = nil, force: Bool = false) {
+            throttler.publish(TaskProgress(
+                taskID: request.taskID,
+                phase: phase,
+                processedBytes: bytes,
+                totalBytes: totalBytes,
+                processedItems: items,
+                totalItems: totalItems,
+                currentItemName: itemName
+            ), force: force)
+        }
+
+        emit(.preparing, force: true)
+
+        // 1. Source fingerprint + format inspection
+        let sourceFingerprint = try SourceFingerprint.capture(url: request.archiveURL)
+        let inspection = try inspect(url: request.archiveURL)
+
+        if inspection.hasEncryptedHeaders {
+            throw ArchiveError.unsupportedFormat("Encrypted archive headers are not supported in v1")
+        }
+        if inspection.hasEncryptedEntries && !inspection.canExtractAll {
+            throw ArchiveError.unsupportedFormat("Encrypted \(inspection.format.displayName) archives are not supported in v1")
+        }
+        if inspection.hasEncryptedEntries && (request.password == nil || request.password?.isEmpty == true) {
+            emit(.waitingForPassword, force: true)
+            throw ArchiveError.passwordRequired
+        }
+
+        if cancellation.isCancelled {
+            emit(.cancelled, force: true)
+            throw ArchiveError.cancelled
+        }
+
+        // 2. Determine target IDs (expanding selected folders to include all nested descendants) & known total size
+        var expandedSelectedIDs: Set<UInt64>? = nil
+        var expectedTotalBytes: UInt64? = nil
+        var expectedTotalItems: Int? = nil
+
+        if !inspection.isSingleFileStream {
+            let entries = try list(
+                url: request.archiveURL,
+                encoding: request.encoding,
+                password: request.password,
+                maxEntries: request.budget.maxEntries,
+                cancellation: cancellation
+            )
+
+            let targetEntries: [ArchiveEntry]
+            if let requestedIDs = request.selectedEntryIDs, !requestedIDs.isEmpty {
+                let idSet = Self.expandSelectedDirectoryIDs(requestedIDs: requestedIDs, allEntries: entries)
+                expandedSelectedIDs = idSet
+                targetEntries = entries.filter { idSet.contains($0.id) }
+            } else {
+                targetEntries = entries
+            }
+
+            expectedTotalItems = targetEntries.count
+
+            // Only show deterministic byte progress when total is reliably known (avoid misleading % for partial solid 7z)
+            let isPartialSevenZip = (inspection.format == .sevenZip && expandedSelectedIDs != nil)
+            if !isPartialSevenZip {
+                var sum: UInt64 = 0
+                var allKnown = true
+                for e in targetEntries where e.kind == .file {
+                    if let sz = e.size, sz >= 0 {
+                        let (next, overflow) = sum.addingReportingOverflow(UInt64(sz))
+                        if overflow {
+                            allKnown = false
+                            break
+                        }
+                        sum = next
+                    } else {
+                        allKnown = false
+                        break
+                    }
+                }
+                if allKnown {
+                    expectedTotalBytes = sum
+                }
+            }
+        }
+
+        // 3. Budget preflight check
+        let budgetGuard = DiskBudgetGuard(budget: request.budget, targetVolumeURL: request.destinationDirectory)
+        let preflightBytes = expectedTotalBytes ?? UInt64(max(0, sourceFingerprint.size))
+        try budgetGuard.checkPreflightDiskSpace(estimatedOutputBytes: preflightBytes)
+
+        // 4. Create exclusive same-volume staging workspace
+        let staging = try StagingWorkspace(in: request.destinationDirectory)
+        var committed = false
+        defer {
+            if !committed {
+                staging.cleanup()
+            }
+        }
+
+        let stagingRootURL: URL
+        let stagedCommitName: String
+        let desiredFinalName: String
+        let preserveExtension: Bool
+
+        if inspection.isSingleFileStream {
+            stagingRootURL = staging.stagingDirectoryURL
+            stagedCommitName = "output.tmp"
+            desiredFinalName = inspection.suggestedSingleFileName ?? (request.archiveURL.lastPathComponent + ".out")
+            preserveExtension = true
+        } else {
+            stagingRootURL = try staging.createPayloadDirectory(named: "payload")
+            stagedCommitName = "payload"
+            desiredFinalName = Self.suggestExtractDirectoryName(for: request.archiveURL)
+            preserveExtension = false
+        }
+
+        let fdWriter = try DirFDWriter(rootDirectoryURL: stagingRootURL)
+        defer { fdWriter.close() }
+
+        let namespaceTracker = ExtractionNamespaceTracker()
+
+        // 5. Open reader & stream entries safely into FD-confined staging
+        var readerPtr: OpaquePointer?
+        var errBuf = [CChar](repeating: 0, count: 512)
+        let errLen = errBuf.count
+
+        let openStatus = openReader(
+            url: request.archiveURL,
+            encoding: request.encoding,
+            password: request.password,
+            readerOut: &readerPtr,
+            errBuf: &errBuf
+        )
+        guard openStatus == QZ_STATUS_OK, let reader = readerPtr else {
+            let err = mapStatus(openStatus, message: cString(errBuf))
+            emit(.failed, force: true)
+            throw err
+        }
+        var readerClosed = false
+        defer {
+            if !readerClosed {
+                qz_reader_close(reader)
+            }
+        }
+
+        let bufSize = max(4096, config.ioBufferSize)
+        let ioBuffer = UnsafeMutableRawPointer.allocate(byteCount: bufSize, alignment: 16)
+        defer { ioBuffer.deallocate() }
+
+        var filesCount = 0
+        var dirsCount = 0
+        var totalWritten: UInt64 = 0
+
+        emit(.running, bytes: 0, totalBytes: expectedTotalBytes, items: 0, totalItems: expectedTotalItems, force: true)
+
+        do {
+            while true {
+                if cancellation.isCancelled {
+                    emit(.cancelling, bytes: totalWritten, totalBytes: expectedTotalBytes, items: filesCount + dirsCount, totalItems: expectedTotalItems, force: true)
+                    throw ArchiveError.cancelled
+                }
+
+                var rawEntry = qz_entry_info_t()
+                let st = qz_reader_next_entry(reader, &rawEntry, &errBuf, errLen)
+                defer { qz_entry_info_dispose(&rawEntry) }
+
+                if st == QZ_STATUS_EOF {
+                    break
+                }
+                if st != QZ_STATUS_OK {
+                    throw mapStatus(st, message: cString(errBuf))
+                }
+
+                if let expandedSelectedIDs, !expandedSelectedIDs.contains(rawEntry.entry_id) {
+                    let skipSt = qz_reader_skip_data(reader, &errBuf, errLen)
+                    if skipSt != QZ_STATUS_OK && skipSt != QZ_STATUS_EOF {
+                        throw mapStatus(skipSt, message: cString(errBuf))
+                    }
+                    continue
+                }
+
+                let kind = mapEntryKind(rawEntry.filetype)
+                let rawPath = rawEntry.pathname.map { String(cString: $0) } ?? ""
+                let mtimeDate = rawEntry.has_mtime ? Date(timeIntervalSince1970: TimeInterval(rawEntry.mtime_sec)) : nil
+
+                if kind == .symlink || rawEntry.has_hardlink || kind == .other {
+                    throw ArchiveError.unsafeEntry("Refused special or link entry: \(rawPath)")
+                }
+
+                try budgetGuard.recordEntry(declaredSize: rawEntry.has_size ? rawEntry.size : nil)
+
+                if inspection.isSingleFileStream {
+                    let outFile = try fdWriter.createRegularFile(components: [stagedCommitName], modificationDate: mtimeDate)
+                    var fileClosed = false
+                    defer { if !fileClosed { outFile.abortAndClose() } }
+
+                    while true {
+                        if cancellation.isCancelled {
+                            emit(.cancelling, bytes: totalWritten, totalBytes: expectedTotalBytes, items: filesCount, totalItems: expectedTotalItems, force: true)
+                            throw ArchiveError.cancelled
+                        }
+                        var readBytes: Int = 0
+                        let chunkSt = qz_reader_read_data_chunk(reader, ioBuffer, bufSize, &readBytes, &errBuf, errLen)
+                        if chunkSt == QZ_STATUS_EOF {
+                            break
+                        }
+                        if chunkSt != QZ_STATUS_OK {
+                            throw mapStatus(chunkSt, message: cString(errBuf))
+                        }
+                        if readBytes > 0 {
+                            try budgetGuard.recordWrittenBytes(UInt64(readBytes))
+                            try outFile.writeAll(buffer: ioBuffer, count: readBytes)
+                            totalWritten += UInt64(readBytes)
+                            emit(.running, bytes: totalWritten, totalBytes: expectedTotalBytes, items: filesCount, totalItems: expectedTotalItems, itemName: desiredFinalName)
+                        }
+                    }
+
+                    fileClosed = true
+                    try outFile.finishAndClose()
+                    filesCount += 1
+                    break // Single stream produces one output file
+                }
+
+                let safePath = try SafePathValidator.validate(
+                    rawPath: rawPath,
+                    isDirectory: kind == .directory,
+                    maxDepth: request.budget.maxDirectoryDepth
+                )
+                try namespaceTracker.register(safePath)
+
+                if kind == .directory {
+                    if !safePath.components.isEmpty {
+                        try fdWriter.ensureDirectory(components: safePath.components, modificationDate: mtimeDate)
+                    }
+                    dirsCount += 1
+                    emit(.running, bytes: totalWritten, totalBytes: expectedTotalBytes, items: filesCount + dirsCount, totalItems: expectedTotalItems, itemName: safePath.components.last)
+                    continue
+                }
+
+                let outFile = try fdWriter.createRegularFile(components: safePath.components, modificationDate: mtimeDate)
+                var fileClosed = false
+                defer { if !fileClosed { outFile.abortAndClose() } }
+
+                while true {
+                    if cancellation.isCancelled {
+                        emit(.cancelling, bytes: totalWritten, totalBytes: expectedTotalBytes, items: filesCount + dirsCount, totalItems: expectedTotalItems, force: true)
+                        throw ArchiveError.cancelled
+                    }
+                    var readBytes: Int = 0
+                    let chunkSt = qz_reader_read_data_chunk(reader, ioBuffer, bufSize, &readBytes, &errBuf, errLen)
+                    if chunkSt == QZ_STATUS_EOF {
+                        break
+                    }
+                    if chunkSt != QZ_STATUS_OK {
+                        throw mapStatus(chunkSt, message: cString(errBuf))
+                    }
+                    if readBytes > 0 {
+                        try budgetGuard.recordWrittenBytes(UInt64(readBytes))
+                        try outFile.writeAll(buffer: ioBuffer, count: readBytes)
+                        totalWritten += UInt64(readBytes)
+                        emit(.running, bytes: totalWritten, totalBytes: expectedTotalBytes, items: filesCount + dirsCount, totalItems: expectedTotalItems, itemName: safePath.components.last)
+                    }
+                }
+
+                fileClosed = true
+                try outFile.finishAndClose()
+                filesCount += 1
+            }
+
+            // 6. Finalizing point of no return: verify source unchanged, close handles, commit atomically
+            emit(.finalizing, bytes: totalWritten, totalBytes: expectedTotalBytes, items: filesCount + dirsCount, totalItems: expectedTotalItems, force: true)
+
+            readerClosed = true
+            qz_reader_close(reader)
+            fdWriter.close()
+
+            try sourceFingerprint.verifyUnchanged()
+
+            let finalURL = try staging.commit(
+                stagedItemName: stagedCommitName,
+                desiredName: desiredFinalName,
+                preserveExtension: preserveExtension
+            )
+            committed = true
+
+            emit(.succeeded, bytes: totalWritten, totalBytes: expectedTotalBytes ?? totalWritten, items: filesCount + dirsCount, totalItems: filesCount + dirsCount, force: true)
+            return ExtractResult(
+                outputURL: finalURL,
+                extractedFiles: filesCount,
+                extractedDirectories: dirsCount,
+                totalBytesWritten: totalWritten
+            )
+        } catch let err as ArchiveError {
+            if err == .cancelled {
+                if !readerClosed {
+                    readerClosed = true
+                    qz_reader_close(reader)
+                }
+                fdWriter.close()
+                staging.cleanup()
+                committed = true // already cleaned explicitly
+                emit(.cancelled, bytes: totalWritten, totalBytes: expectedTotalBytes, items: filesCount + dirsCount, totalItems: expectedTotalItems, force: true)
+            } else {
+                emit(.failed, bytes: totalWritten, totalBytes: expectedTotalBytes, items: filesCount + dirsCount, totalItems: expectedTotalItems, force: true)
+            }
+            throw err
+        } catch {
+            emit(.failed, bytes: totalWritten, totalBytes: expectedTotalBytes, items: filesCount + dirsCount, totalItems: expectedTotalItems, force: true)
+            throw error
+        }
+    }
+
+    // MARK: - Production Safe Transactional Create
+
+    /// Creates a new archive safely via exclusive same-volume staging, source fingerprinting,
+    /// budget checks (including 7z TMPDIR budget), per-entry media Store optimization (ZIP fast),
+    /// and atomic non-overwriting commit.
+    public func create(
+        _ request: CreateRequest,
+        cancellation: CancellationToken = CancellationToken(),
+        onProgress: @escaping @Sendable (TaskProgress) -> Void = { _ in }
+    ) throws -> CreateResult {
+        let throttler = ProgressThrottler(maxFrequencyHz: 5.0, sink: onProgress)
+        defer { throttler.stop() }
+
+        func emit(_ phase: TaskPhase, bytes: UInt64 = 0, totalBytes: UInt64? = nil, items: Int = 0, totalItems: Int? = nil, itemName: String? = nil, force: Bool = false) {
+            throttler.publish(TaskProgress(
+                taskID: request.taskID,
+                phase: phase,
+                processedBytes: bytes,
+                totalBytes: totalBytes,
+                processedItems: items,
+                totalItems: totalItems,
+                currentItemName: itemName
+            ), force: force)
+        }
+
+        guard !request.inputURLs.isEmpty else {
+            throw ArchiveError.ioError("No input files selected")
+        }
+
+        emit(.preparing, force: true)
+
+        // 1. Validate top-level duplicate names (case/NFC-NFD) and gather items + fingerprints
+        try validateNoDuplicateTopLevelInputs(request.inputURLs, ignoreMacOSMetadata: request.ignoreMacOSMetadata)
+        let items = try collectCreateItems(
+            from: request.inputURLs,
+            ignoreMacOSMetadata: request.ignoreMacOSMetadata,
+            maxEntries: request.budget.maxEntries,
+            maxDepth: request.budget.maxDirectoryDepth
+        )
+
+        var fingerprints: [SourceFingerprint] = []
+        fingerprints.reserveCapacity(items.count)
+        var totalInputBytes: UInt64 = 0
+        for item in items where !item.isDirectory {
+            if cancellation.isCancelled {
+                emit(.cancelled, force: true)
+                throw ArchiveError.cancelled
+            }
+            fingerprints.append(try SourceFingerprint.capture(url: item.sourceURL))
+            totalInputBytes += UInt64(max(0, item.fileSize))
+        }
+
+        // 2. Disk budget preflight (for 7z, account for TMPDIR unlinked temp file ≈ compressed stream size)
+        let budgetGuard = DiskBudgetGuard(budget: request.budget, targetVolumeURL: request.destinationDirectory)
+        let tempDirURL: URL? = (request.format == .sevenZip)
+            ? URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+            : nil
+        let estimatedTempBytes: UInt64 = (request.format == .sevenZip) ? totalInputBytes : 0
+        try budgetGuard.checkPreflightDiskSpace(
+            estimatedOutputBytes: totalInputBytes,
+            tempDirectoryURL: tempDirURL,
+            estimatedTempBytes: estimatedTempBytes
+        )
+
+        // 3. Exclusive same-volume staging workspace
+        let staging = try StagingWorkspace(in: request.destinationDirectory)
+        var committed = false
+        defer {
+            if !committed {
+                staging.cleanup()
+            }
+        }
+
+        let stagedFileName = "output.tmp"
+        let stagedFileURL = staging.payloadFileURL(named: stagedFileName)
+
+        var writerPtr: OpaquePointer?
+        var errBuf = [CChar](repeating: 0, count: 512)
+        let errLen = errBuf.count
+        let qzFmt: qz_write_format_t
+        switch request.format {
+        case .zip: qzFmt = QZ_WRITE_FORMAT_ZIP
+        case .sevenZip: qzFmt = QZ_WRITE_FORMAT_7ZIP
+        case .tarGz: qzFmt = QZ_WRITE_FORMAT_TAR_GZ
+        }
+
+        let engineLevel = request.level.engineLevel(for: request.format)
+        let openSt = stagedFileURL.path.withCString { cPath in
+            qz_writer_open(
+                cPath,
+                qzFmt,
+                engineLevel,
+                false,
+                config.ioBufferSize,
+                &writerPtr,
+                &errBuf,
+                errLen
+            )
+        }
+        guard openSt == QZ_STATUS_OK, let writer = writerPtr else {
+            let err = mapStatus(openSt, message: cString(errBuf))
+            emit(.failed, force: true)
+            throw err
+        }
+
+        let bufSize = max(4096, config.ioBufferSize)
+        let ioBuffer = UnsafeMutableRawPointer.allocate(byteCount: bufSize, alignment: 16)
+        defer { ioBuffer.deallocate() }
+
+        var writerClosed = false
+        defer {
+            if !writerClosed {
+                qz_writer_abort_and_close(writer)
+            }
+        }
+
+        let useMediaStore = request.level.shouldUseStoreForCompressedMedia(format: request.format)
+
+        final class WriteProgressBridge {
+            var bytesRead: UInt64 = 0
+            var processedItems: Int = 0
+            var currentItemName: String?
+            let totalBytes: UInt64
+            let totalItems: Int
+            let taskID: UUID
+            let throttler: ProgressThrottler
+
+            init(totalBytes: UInt64, totalItems: Int, taskID: UUID, throttler: ProgressThrottler) {
+                self.totalBytes = totalBytes
+                self.totalItems = totalItems
+                self.taskID = taskID
+                self.throttler = throttler
+            }
+
+            func advance(delta: UInt64) {
+                bytesRead += delta
+                throttler.publish(TaskProgress(
+                    taskID: taskID,
+                    phase: .running,
+                    processedBytes: bytesRead,
+                    totalBytes: totalBytes,
+                    processedItems: processedItems,
+                    totalItems: totalItems,
+                    currentItemName: currentItemName
+                ))
+            }
+        }
+
+        let progressBridge = WriteProgressBridge(
+            totalBytes: totalInputBytes,
+            totalItems: items.count,
+            taskID: request.taskID,
+            throttler: throttler
+        )
+        let cancelContext = Unmanaged.passUnretained(cancellation).toOpaque()
+        let progressContext = Unmanaged.passUnretained(progressBridge).toOpaque()
+
+        let cancelCallback: qz_cancel_check_fn = { ctx in
+            guard let ctx else { return false }
+            return Unmanaged<CancellationToken>.fromOpaque(ctx).takeUnretainedValue().isCancelled
+        }
+        let progressCallback: qz_progress_fn = { delta, ctx in
+            guard let ctx else { return }
+            Unmanaged<WriteProgressBridge>.fromOpaque(ctx).takeUnretainedValue().advance(delta: delta)
+        }
+
+        var filesCount = 0
+        var dirsCount = 0
+
+        emit(.running, bytes: 0, totalBytes: totalInputBytes, items: 0, totalItems: items.count, force: true)
+
+        do {
+            for item in items {
+                if cancellation.isCancelled {
+                    emit(.cancelling, bytes: progressBridge.bytesRead, totalBytes: totalInputBytes, items: filesCount + dirsCount, totalItems: items.count, force: true)
+                    throw ArchiveError.cancelled
+                }
+
+                progressBridge.currentItemName = item.sourceURL.lastPathComponent
+
+                if item.isDirectory {
+                    let st = item.archivePath.withCString { cArchPath in
+                        qz_writer_write_directory(writer, cArchPath, item.modificationTime, item.mode, &errBuf, errLen)
+                    }
+                    if st != QZ_STATUS_OK {
+                        throw mapStatus(st, message: cString(errBuf))
+                    }
+                    dirsCount += 1
+                    progressBridge.processedItems = filesCount + dirsCount
+                    continue
+                }
+
+                let fd = item.sourceURL.path.withCString { Darwin.open($0, O_RDONLY) }
+                if fd < 0 {
+                    let code = errno
+                    if code == EACCES || code == EPERM {
+                        throw ArchiveError.permissionDenied("Permission denied reading \(item.sourceURL.lastPathComponent)")
+                    }
+                    throw ArchiveError.ioError("Failed to open input \(item.sourceURL.lastPathComponent): \(String(cString: strerror(code)))")
+                }
+                defer { Darwin.close(fd) }
+
+                let forceStore = useMediaStore && Self.isPreCompressedMediaFile(item.sourceURL)
+                var written: UInt64 = 0
+                let st = item.archivePath.withCString { cArchPath in
+                    qz_writer_write_file_from_fd(
+                        writer,
+                        cArchPath,
+                        fd,
+                        item.fileSize,
+                        item.modificationTime,
+                        item.mode,
+                        forceStore,
+                        ioBuffer,
+                        bufSize,
+                        cancelCallback,
+                        cancelContext,
+                        progressCallback,
+                        progressContext,
+                        &written,
+                        &errBuf,
+                        errLen
+                    )
+                }
+                if st != QZ_STATUS_OK {
+                    if st == QZ_STATUS_ERR_CANCELLED {
+                        emit(.cancelling, bytes: progressBridge.bytesRead, totalBytes: totalInputBytes, items: filesCount + dirsCount, totalItems: items.count, force: true)
+                    }
+                    throw mapStatus(st, message: cString(errBuf))
+                }
+                try budgetGuard.recordWrittenBytes(written)
+                filesCount += 1
+                progressBridge.processedItems = filesCount + dirsCount
+            }
+
+            // 4. Finalizing: verify sources did not mutate, finish/close writer, atomic non-overwriting commit
+            emit(.finalizing, bytes: progressBridge.bytesRead, totalBytes: totalInputBytes, items: filesCount + dirsCount, totalItems: items.count, force: true)
+
+            for fp in fingerprints {
+                try fp.verifyUnchanged()
+            }
+
+            writerClosed = true
+            let finishSt = qz_writer_finish_and_close(writer, &errBuf, errLen)
+            if finishSt != QZ_STATUS_OK {
+                throw mapStatus(finishSt, message: cString(errBuf))
+            }
+
+            let desiredFileName = request.format.fullFileName(baseName: request.baseName)
+            let finalURL = try staging.commit(
+                stagedItemName: stagedFileName,
+                desiredName: desiredFileName,
+                preserveExtension: true
+            )
+            committed = true
+
+            let attrs = try FileManager.default.attributesOfItem(atPath: finalURL.path)
+            let outSize = (attrs[.size] as? NSNumber)?.uint64Value ?? 0
+
+            emit(.succeeded, bytes: totalInputBytes, totalBytes: totalInputBytes, items: filesCount + dirsCount, totalItems: items.count, force: true)
+            return CreateResult(
+                outputURL: finalURL,
+                archivedFiles: filesCount,
+                archivedDirectories: dirsCount,
+                inputBytesRead: progressBridge.bytesRead,
+                outputFileSize: outSize
+            )
+        } catch let err as ArchiveError {
+            if err == .cancelled {
+                if !writerClosed {
+                    writerClosed = true
+                    qz_writer_abort_and_close(writer)
+                }
+                staging.cleanup()
+                committed = true
+                emit(.cancelled, bytes: progressBridge.bytesRead, totalBytes: totalInputBytes, items: filesCount + dirsCount, totalItems: items.count, force: true)
+            } else {
+                emit(.failed, bytes: progressBridge.bytesRead, totalBytes: totalInputBytes, items: filesCount + dirsCount, totalItems: items.count, force: true)
+            }
+            throw err
+        } catch {
+            emit(.failed, bytes: progressBridge.bytesRead, totalBytes: totalInputBytes, items: filesCount + dirsCount, totalItems: items.count, force: true)
+            throw error
+        }
+    }
+
+    // MARK: - P0 Probe Helpers (retained for CLI benchmarking compatibility)
+
     public func extractRawForProbe(
         url: URL,
         to destinationDir: URL,
@@ -269,10 +906,10 @@ public struct ArchiveEngine: Sendable {
                 throw ArchiveError.unsafeEntry("Refused special entry: \(effectivePath)")
             }
 
-            let sanitizedRelative = try sanitizeSimpleRelativePath(effectivePath)
+            let safePath = try SafePathValidator.validate(rawPath: effectivePath, isDirectory: kind == .directory)
             if kind == .directory {
-                if !discardOutputToDevNull && !sanitizedRelative.isEmpty {
-                    let targetDir = destinationDir.appendingPathComponent(sanitizedRelative, isDirectory: true)
+                if !discardOutputToDevNull && !safePath.components.isEmpty {
+                    let targetDir = destinationDir.appendingPathComponent(safePath.relativePath, isDirectory: true)
                     try FileManager.default.createDirectory(at: targetDir, withIntermediateDirectories: true)
                 }
                 dirsCount += 1
@@ -281,7 +918,7 @@ public struct ArchiveEngine: Sendable {
 
             var outFD: Int32 = -1
             if !discardOutputToDevNull {
-                let targetFile = destinationDir.appendingPathComponent(sanitizedRelative, isDirectory: false)
+                let targetFile = destinationDir.appendingPathComponent(safePath.relativePath, isDirectory: false)
                 try FileManager.default.createDirectory(
                     at: targetFile.deletingLastPathComponent(),
                     withIntermediateDirectories: true
@@ -290,7 +927,7 @@ public struct ArchiveEngine: Sendable {
                     Darwin.open(cPath, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0o644)
                 }
                 if outFD < 0 {
-                    throw ArchiveError.ioError("Failed to open output file \(sanitizedRelative): \(String(cString: strerror(errno)))")
+                    throw ArchiveError.ioError("Failed to open output file \(safePath.relativePath): \(String(cString: strerror(errno)))")
                 }
             }
             defer {
@@ -377,8 +1014,7 @@ public struct ArchiveEngine: Sendable {
         let cancelContext = cancellation.map { Unmanaged.passUnretained($0).toOpaque() }
         let cancelCallback: qz_cancel_check_fn = { ctx in
             guard let ctx else { return false }
-            let token = Unmanaged<CancellationToken>.fromOpaque(ctx).takeUnretainedValue()
-            return token.isCancelled
+            return Unmanaged<CancellationToken>.fromOpaque(ctx).takeUnretainedValue().isCancelled
         }
 
         var filesCount = 0
@@ -418,6 +1054,8 @@ public struct ArchiveEngine: Sendable {
                         bufSize,
                         cancelCallback,
                         cancelContext,
+                        nil,
+                        nil,
                         &written,
                         &errBuf,
                         errLen
@@ -447,6 +1085,8 @@ public struct ArchiveEngine: Sendable {
         )
     }
 
+    // MARK: - Naming & Selection Helpers
+
     public static func suggestSingleStreamOutputName(for url: URL, format: ArchiveFormat) -> String {
         let name = url.lastPathComponent
         let lower = name.lowercased()
@@ -463,7 +1103,58 @@ public struct ArchiveEngine: Sendable {
         return name + ".out"
     }
 
+    public static func suggestExtractDirectoryName(for archiveURL: URL) -> String {
+        let stripped = WritableArchiveFormat.stripKnownArchiveExtension(from: archiveURL.lastPathComponent)
+        return StagingWorkspace.sanitizeTopLevelName(stripped)
+    }
+
+    public static func isPreCompressedMediaFile(_ url: URL) -> Bool {
+        let ext = url.pathExtension.lowercased()
+        return !ext.isEmpty && preCompressedMediaExtensions.contains(ext)
+    }
+
+    /// Expands any selected directory entry IDs so that all descendant files/subdirectories inside them are extracted too.
+    public static func expandSelectedDirectoryIDs(requestedIDs: Set<UInt64>, allEntries: [ArchiveEntry]) -> Set<UInt64> {
+        var expanded = requestedIDs
+        var selectedDirPrefixes: [String] = []
+
+        for entry in allEntries where requestedIDs.contains(entry.id) && entry.kind == .directory {
+            let trimmed = entry.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            if !trimmed.isEmpty {
+                selectedDirPrefixes.append(trimmed + "/")
+            }
+        }
+
+        if !selectedDirPrefixes.isEmpty {
+            for entry in allEntries {
+                let normPath = entry.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+                for prefix in selectedDirPrefixes {
+                    if normPath.hasPrefix(prefix) || (normPath + "/") == prefix {
+                        expanded.insert(entry.id)
+                        break
+                    }
+                }
+            }
+        }
+        return expanded
+    }
+
     // MARK: - Private helpers
+
+    private func validateNoDuplicateTopLevelInputs(_ inputs: [URL], ignoreMacOSMetadata: Bool) throws {
+        var seen: [String: URL] = [:]
+        for url in inputs {
+            let name = url.standardizedFileURL.lastPathComponent
+            if ignoreMacOSMetadata && isIgnoredMacOSMetadata(name: name) {
+                continue
+            }
+            let key = SafePathValidator.canonicalCollisionKey(for: [name])
+            if let prev = seen[key] {
+                throw ArchiveError.pathCollision("Duplicate top-level input name '\(name)' from '\(prev.deletingLastPathComponent().path)' and '\(url.deletingLastPathComponent().path)'")
+            }
+            seen[key] = url
+        }
+    }
 
     private func openReader(
         url: URL,
@@ -497,10 +1188,18 @@ public struct ArchiveEngine: Sendable {
         }
     }
 
-    private func collectCreateItems(from inputs: [URL], ignoreMacOSMetadata: Bool) throws -> [CreateItem] {
+    private func collectCreateItems(
+        from inputs: [URL],
+        ignoreMacOSMetadata: Bool,
+        maxEntries: Int = ResourceBudget.default.maxEntries,
+        maxDepth: Int = ResourceBudget.default.maxDirectoryDepth
+    ) throws -> [CreateItem] {
         var items: [CreateItem] = []
 
-        func walkDirectory(dirURL: URL, archivePrefix: String) throws {
+        func walkDirectory(dirURL: URL, archivePrefix: String, depth: Int) throws {
+            if depth > maxDepth {
+                throw ArchiveError.budgetExceeded("Input directory depth exceeds limit \(maxDepth)")
+            }
             let children: [URL] = try autoreleasepool {
                 try FileManager.default.contentsOfDirectory(
                     at: dirURL,
@@ -513,6 +1212,9 @@ public struct ArchiveEngine: Sendable {
                 let childName = childURL.lastPathComponent
                 if ignoreMacOSMetadata && isIgnoredMacOSMetadata(name: childName) {
                     continue
+                }
+                if items.count >= maxEntries {
+                    throw ArchiveError.budgetExceeded("Input file count exceeds limit \(maxEntries)")
                 }
                 var cst = stat()
                 guard lstat(childURL.path, &cst) == 0 else {
@@ -530,7 +1232,7 @@ public struct ArchiveEngine: Sendable {
                         mode: UInt32(cst.st_mode & 0o777)
                     ))
                     try autoreleasepool {
-                        try walkDirectory(dirURL: childURL, archivePrefix: subPrefix)
+                        try walkDirectory(dirURL: childURL, archivePrefix: subPrefix, depth: depth + 1)
                     }
                 } else if ftype == S_IFREG {
                     items.append(CreateItem(
@@ -549,7 +1251,11 @@ public struct ArchiveEngine: Sendable {
             let resolvedInput = input.standardizedFileURL
             var st = stat()
             guard lstat(resolvedInput.path, &st) == 0 else {
-                throw ArchiveError.ioError("Cannot stat input \(resolvedInput.path): \(String(cString: strerror(errno)))")
+                let code = errno
+                if code == EACCES || code == EPERM {
+                    throw ArchiveError.permissionDenied("Cannot access input \(resolvedInput.lastPathComponent)")
+                }
+                throw ArchiveError.ioError("Cannot stat input \(resolvedInput.path): \(String(cString: strerror(code)))")
             }
             let baseName = resolvedInput.lastPathComponent
             if ignoreMacOSMetadata && isIgnoredMacOSMetadata(name: baseName) {
@@ -565,7 +1271,7 @@ public struct ArchiveEngine: Sendable {
                     modificationTime: Int64(st.st_mtimespec.tv_sec),
                     mode: UInt32(st.st_mode & 0o777)
                 ))
-                try walkDirectory(dirURL: resolvedInput, archivePrefix: baseName)
+                try walkDirectory(dirURL: resolvedInput, archivePrefix: baseName, depth: 1)
             } else if (st.st_mode & S_IFMT) == S_IFREG {
                 items.append(CreateItem(
                     sourceURL: resolvedInput,
@@ -582,20 +1288,6 @@ public struct ArchiveEngine: Sendable {
 
     private func isIgnoredMacOSMetadata(name: String) -> Bool {
         name == ".DS_Store" || name == "__MACOSX"
-    }
-
-    private func sanitizeSimpleRelativePath(_ path: String) throws -> String {
-        if path.isEmpty { return "" }
-        if path.hasPrefix("/") || path.contains("\0") {
-            throw ArchiveError.unsafeEntry("Absolute or null path: \(path)")
-        }
-        let comps = path.split(separator: "/", omittingEmptySubsequences: true)
-        for c in comps {
-            if c == "." || c == ".." {
-                throw ArchiveError.unsafeEntry("Path traversal component: \(path)")
-            }
-        }
-        return comps.joined(separator: "/")
     }
 
     private func writeAll(fd: Int32, buffer: UnsafeRawPointer, count: Int) throws {
@@ -652,6 +1344,7 @@ public struct ArchiveEngine: Sendable {
         case QZ_STATUS_ERR_UNSUPPORTED: return .unsupportedFormat(message)
         case QZ_STATUS_ERR_PASSWORD_REQUIRED: return .passwordRequired
         case QZ_STATUS_ERR_PASSWORD_OR_CORRUPT: return .passwordIncorrectOrCorrupt(message)
+        case QZ_STATUS_ERR_CHECKSUM: return .checksumFailed(message)
         case QZ_STATUS_ERR_MEMORY_LIMIT: return .memoryBudgetExceeded(message)
         case QZ_STATUS_ERR_CANCELLED: return .cancelled
         case QZ_STATUS_ERR_IO: return .ioError(message)
