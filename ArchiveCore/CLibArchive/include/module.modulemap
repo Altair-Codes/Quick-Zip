@@ -1,0 +1,4 @@
+module CLibArchive {
+    header "qz_archive_bridge.h"
+    export *
+}

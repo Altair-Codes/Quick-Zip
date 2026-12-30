@@ -1,0 +1,177 @@
+[
+  {
+    "case": "ZIP_CREATE_INTEROP",
+    "passed": true,
+    "detail": "Created UTF-8 ZIP verified by 7zz + macOS ditto, empty dir & .gitignore kept, .DS_Store/__MACOSX filtered"
+  },
+  {
+    "case": "ZIP_READ_SELECTED_AND_ALL",
+    "passed": true,
+    "detail": "entries=17, selected+all SHA-256 matched"
+  },
+  {
+    "case": "ZIP_PWD_ZIPCRYPTO",
+    "passed": true,
+    "detail": "enc=zipCrypto, noPw=ARCHIVE_ERROR: PasswordRequired, badPw=ARCHIVE_ERROR: PasswordIncorrectOrCorrupt: Incorrect pa, okHash=True"
+  },
+  {
+    "case": "ZIP_PWD_AES128",
+    "passed": true,
+    "detail": "enc=winZipAES128, noPw=ARCHIVE_ERROR: PasswordRequired, badPw=ARCHIVE_ERROR: PasswordIncorrectOrCorrupt: Incorrect pa, okHash=True"
+  },
+  {
+    "case": "ZIP_PWD_AES256",
+    "passed": true,
+    "detail": "enc=winZipAES256, noPw=ARCHIVE_ERROR: PasswordRequired, badPw=ARCHIVE_ERROR: PasswordIncorrectOrCorrupt: Incorrect pa, okHash=True"
+  },
+  {
+    "case": "ZIP_LEGACY_GBK",
+    "passed": true,
+    "detail": "detectedLegacy=True, decodedPath=财务报表/2026年度汇总.txt"
+  },
+  {
+    "case": "ZIP_LEGACY_SJIS",
+    "passed": true,
+    "detail": "detectedLegacy=True, decodedPath=資料/設計メモ.txt"
+  },
+  {
+    "case": "7Z_CREATE_INTEROP",
+    "passed": true,
+    "detail": "Created LZMA2 7z verified by official 7zz t & x, SHA-256 matched"
+  },
+  {
+    "case": "7Z_READ_NORMAL_LZMA2",
+    "passed": true,
+    "detail": "entries=10, selected+all SHA-256 matched (-ms=off)"
+  },
+  {
+    "case": "7Z_READ_SOLID_LZMA2",
+    "passed": true,
+    "detail": "entries=10, selected+all SHA-256 matched (-ms=on)"
+  },
+  {
+    "case": "7Z_ENCRYPTED_REJECTED_CLEANLY",
+    "passed": true,
+    "detail": "dataEnc=unsupported, hdrEnc=True, extractErr=ARCHIVE_ERROR: UnsupportedFormat: Encrypted entries are not "
+  },
+  {
+    "case": "7Z_MEMLIMIT_PREALLOC_GUARD",
+    "passed": true,
+    "detail": "d=16m@128M:OK, d=256m@128M:REJECTED(peak=2.2 MiB, err=ARCHIVE_ERROR: MemoryBudgetExceeded: LZMA decoder memor), d=256m@320M:OK(peak=258.6 MiB, 260 MiB decoded)"
+  },
+  {
+    "case": "XZ_MEMLIMIT_PREALLOC_GUARD",
+    "passed": true,
+    "detail": "xz d=64m@16M:REJECTED(ARCHIVE_ERROR: MemoryBudgetExceeded: Lzma library error), @128M:OK"
+  },
+  {
+    "case": "RAR_rar4_regular_lzss.rar",
+    "passed": true,
+    "detail": "fmt=rar4, entries=1, extract=OK"
+  },
+  {
+    "case": "RAR_rar4_normal.rar",
+    "passed": true,
+    "detail": "fmt=rar4, entries=6, allPathsDecoded=True, symlinkBlocked=True, selectiveOK=True"
+  },
+  {
+    "case": "RAR_rar4_best.rar",
+    "passed": true,
+    "detail": "fmt=rar4, entries=6, allPathsDecoded=True, symlinkBlocked=True, selectiveOK=True"
+  },
+  {
+    "case": "RAR_rar4_with_symlink.rar",
+    "passed": true,
+    "detail": "fmt=rar4, entries=5, allPathsDecoded=True, symlinkBlocked=True, selectiveOK=True"
+  },
+  {
+    "case": "RAR_rar4_unicode.rar",
+    "passed": true,
+    "detail": "fmt=rar4, entries=6, allPathsDecoded=True, symlinkBlocked=True, selectiveOK=True"
+  },
+  {
+    "case": "RAR_rar4_encrypted_data.rar",
+    "passed": true,
+    "detail": "fmt=rar4, encrypted=True, err=ARCHIVE_ERROR: UnsupportedFormat: Encrypted entries are"
+  },
+  {
+    "case": "RAR_rar4_encrypted_headers.rar",
+    "passed": true,
+    "detail": "fmt=rar4, encrypted=True, err=ARCHIVE_ERROR: UnsupportedFormat: RAR encryption suppor"
+  },
+  {
+    "case": "RAR_rar5_blake2.rar",
+    "passed": true,
+    "detail": "fmt=rar5, entries=1, extract=OK"
+  },
+  {
+    "case": "RAR_rar5_compressed.rar",
+    "passed": true,
+    "detail": "fmt=rar5, entries=1, extract=OK"
+  },
+  {
+    "case": "RAR_rar5_solid.rar",
+    "passed": true,
+    "detail": "fmt=rar5, entries=7, extract=OK"
+  },
+  {
+    "case": "RAR_rar5_encrypted.rar",
+    "passed": true,
+    "detail": "fmt=rar5, encrypted=True, err=ARCHIVE_ERROR: UnsupportedFormat: Encrypted entries are"
+  },
+  {
+    "case": "RAR_rar5_encrypted_headers.rar",
+    "passed": true,
+    "detail": "fmt=rar5, encrypted=True, err=ARCHIVE_ERROR: UnsupportedFormat: Encryption is not sup"
+  },
+  {
+    "case": "TAR_GZ_CREATE_INTEROP",
+    "passed": true,
+    "detail": "Created TAR.GZ verified by macOS bsdtar -xzf, SHA-256 matched"
+  },
+  {
+    "case": "TAR_PLAIN",
+    "passed": true,
+    "detail": "fmt=tar, extract=OK"
+  },
+  {
+    "case": "TAR_GZ",
+    "passed": true,
+    "detail": "fmt=tar.gz, extract=OK"
+  },
+  {
+    "case": "TAR_TGZ",
+    "passed": true,
+    "detail": "fmt=tar.gz, extract=OK"
+  },
+  {
+    "case": "TAR_XZ",
+    "passed": true,
+    "detail": "fmt=tar.xz, extract=OK"
+  },
+  {
+    "case": "TAR_BZ2",
+    "passed": true,
+    "detail": "fmt=tar.bz2, extract=OK"
+  },
+  {
+    "case": "SINGLE_GZ",
+    "passed": true,
+    "detail": "fmt=gz, suggested=report.log, shaOK=True"
+  },
+  {
+    "case": "SINGLE_XZ",
+    "passed": true,
+    "detail": "fmt=xz, suggested=report.log, shaOK=True"
+  },
+  {
+    "case": "SINGLE_BZ2",
+    "passed": true,
+    "detail": "fmt=bz2, suggested=report.log, shaOK=True"
+  },
+  {
+    "case": "CONTENT_DETECTION_MISMATCH_AND_PLAIN_REJECT",
+    "passed": true,
+    "detail": "7z-named-.zip -> 7z, plain-text-.zip -> rejected(ARCHIVE_ERROR: UnsupportedFormat: Unsupported)"
+  }
+]

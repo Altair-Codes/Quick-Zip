@@ -1,0 +1,23 @@
+# Build artifacts & caches
+.build/
+.swiftpm/
+DerivedData/
+build/
+*.xcuserdata/
+xcuserdata/
+*.xcscmblueprint
+*.xccheckout
+
+# Vendor source tarballs & temporary build directories (reproducible via build_deps.sh)
+Vendor/src-cache/
+Vendor/build-tmp/
+Vendor/prebuilt/
+
+# Temporary benchmark & test outputs
+QuickZipTests/Benchmarks/tmp-*
+*.trace/
+
+# macOS clutter
+.DS_Store
+__MACOSX/
+._*
