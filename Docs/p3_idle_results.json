@@ -1,0 +1,16 @@
+{
+  "coldIdle60s": {
+    "settleSeconds": 30,
+    "sampleSeconds": 60,
+    "avgCPUPct": 0.0333,
+    "startFootprintMiB": 48.0,
+    "endFootprintMiB": 47.0,
+    "maxFootprintMiB": 48.0
+  },
+  "postCloseRestoredIdle": {
+    "fpWithArchiveOpenMiB": 52.59,
+    "openFDs": 5,
+    "postCloseRestoredAvgCPUPct": 0.017,
+    "postCloseRestoredIdleMaxFPMiB": 61.11
+  }
+}

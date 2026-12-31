@@ -45,6 +45,19 @@ struct PendingPasswordChallenge: Equatable, Identifiable {
     var errorMessage: String?
 }
 
+/// Coarse-grained busy indicator that ONLY flips on task start and completion (2 times per task),
+/// preventing 5 Hz progress updates from invalidating MainWindowView, NavigationSplitView, or Table.
+@MainActor
+@Observable
+final class EngineBusyState {
+    var isBusy: Bool = false
+    var ownerWindowID: UUID? = nil
+
+    func isBusyForOtherWindow(_ windowID: UUID) -> Bool {
+        isBusy && ownerWindowID != windowID
+    }
+}
+
 /// Coordinates the single active archive engine task across all open windows.
 /// Engine execution is strictly serialized onto a dedicated `.utility` queue so UI stays responsive
 /// and other windows can continue browsing open archive lists without contention.
@@ -52,6 +65,8 @@ struct PendingPasswordChallenge: Equatable, Identifiable {
 @Observable
 final class GlobalArchiveTaskCoordinator {
     static let shared = GlobalArchiveTaskCoordinator()
+
+    @ObservationIgnored let busyState = EngineBusyState()
 
     private(set) var activeTask: TaskCapsuleState?
     private(set) var completedByWindow: [UUID: TaskCapsuleState] = [:]
@@ -67,17 +82,15 @@ final class GlobalArchiveTaskCoordinator {
     private init() {}
 
     var isEngineBusy: Bool {
-        activeTask?.isRunning == true
+        busyState.isBusy
     }
 
     func isBusyForOtherWindow(_ windowID: UUID) -> Bool {
-        guard let active = activeTask, active.isRunning else { return false }
-        return active.ownerWindowID != windowID
+        busyState.isBusyForOtherWindow(windowID)
     }
 
     func isWindowOwningActiveTask(_ windowID: UUID) -> Bool {
-        guard let active = activeTask, active.isRunning else { return false }
-        return active.ownerWindowID == windowID
+        busyState.isBusy && busyState.ownerWindowID == windowID
     }
 
     func capsuleState(for windowID: UUID) -> TaskCapsuleState? {
@@ -163,6 +176,8 @@ final class GlobalArchiveTaskCoordinator {
             processedItems: 0,
             totalItems: nil
         )
+        busyState.isBusy = true
+        busyState.ownerWindowID = ownerWindowID
         activeTask = initial
 
         let request = ExtractRequest(
@@ -248,6 +263,8 @@ final class GlobalArchiveTaskCoordinator {
         activeCancellationToken = token
         completedByWindow.removeValue(forKey: ownerWindowID)
 
+        busyState.isBusy = true
+        busyState.ownerWindowID = ownerWindowID
         activeTask = TaskCapsuleState(
             id: taskID,
             ownerWindowID: ownerWindowID,
@@ -426,6 +443,8 @@ final class GlobalArchiveTaskCoordinator {
         if activeTask?.id == taskID {
             activeTask = nil
             activeCancellationToken = nil
+            busyState.isBusy = false
+            busyState.ownerWindowID = nil
         }
     }
 
@@ -445,6 +464,8 @@ final class GlobalArchiveTaskCoordinator {
 
         activeTask = nil
         activeCancellationToken = nil
+        busyState.isBusy = false
+        busyState.ownerWindowID = nil
         completedByWindow[ownerWindowID] = terminal
 
         if let closeHandler = pendingWindowCloseHandlers.removeValue(forKey: ownerWindowID) {

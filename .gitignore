@@ -16,6 +16,7 @@ Vendor/prebuilt/
 # Temporary benchmark & test outputs
 QuickZipTests/Benchmarks/tmp-*
 *.trace/
+Release/
 
 # macOS clutter
 .DS_Store

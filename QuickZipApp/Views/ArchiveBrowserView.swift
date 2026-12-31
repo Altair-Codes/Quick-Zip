@@ -106,7 +106,7 @@ struct ArchiveBrowserView: View {
             .width(min: 220, ideal: 360)
 
             TableColumn(L10n.text("table.column.size"), value: \.sortableSize) { row in
-                Text(formattedSize(for: row))
+                Text(row.sizeText)
                     .font(.system(size: 13).monospacedDigit())
                     .foregroundStyle(row.kind == .directory ? .secondary : .primary)
                     .frame(maxWidth: .infinity, alignment: .trailing)
@@ -114,7 +114,7 @@ struct ArchiveBrowserView: View {
             .width(min: 80, ideal: 104, max: 140)
 
             TableColumn(L10n.text("table.column.modified"), value: \.sortableDate) { row in
-                Text(formattedDate(row.modificationDate))
+                Text(row.modifiedText)
                     .font(.system(size: 13).monospacedDigit())
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -190,22 +190,4 @@ struct ArchiveBrowserView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(nsColor: .textBackgroundColor))
     }
-
-    private func formattedSize(for row: ArchiveTableRow) -> String {
-        if row.kind == .directory { return "--" }
-        guard let sz = row.size else { return "--" }
-        return ByteCountFormatter.string(fromByteCount: sz, countStyle: .file)
-    }
-
-    private func formattedDate(_ date: Date?) -> String {
-        guard let date else { return "--" }
-        return Self.dateFormatter.string(from: date)
-    }
-
-    private static let dateFormatter: DateFormatter = {
-        let df = DateFormatter()
-        df.dateStyle = .medium
-        df.timeStyle = .short
-        return df
-    }()
 }

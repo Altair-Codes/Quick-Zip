@@ -7,7 +7,11 @@ struct MainWindowHostView: View {
     @State private var model = ArchiveWindowModel()
 
     var body: some View {
-        MainWindowView(model: model, coordinator: GlobalArchiveTaskCoordinator.shared)
+        MainWindowView(
+            model: model,
+            busyState: GlobalArchiveTaskCoordinator.shared.busyState,
+            coordinator: GlobalArchiveTaskCoordinator.shared
+        )
             .focusedSceneValue(\.archiveWindowModel, model)
             .background(
                 WindowLifecycleBridge(windowID: model.windowID) {
@@ -18,15 +22,20 @@ struct MainWindowHostView: View {
             )
             .onAppear {
                 AppIncomingFileRouter.shared.register(model)
+                P3VerificationDriver.shared.attachIfEnabled(model: model)
             }
     }
 }
 
 struct MainWindowView: View {
     @Bindable var model: ArchiveWindowModel
-    @Bindable var coordinator: GlobalArchiveTaskCoordinator
+    @Bindable var busyState: EngineBusyState
+    /// Passed through to isolated child views (`BottomStatusBarHostView` / sheets) WITHOUT reading
+    /// `coordinator.activeTask` inside `MainWindowView.body`, avoiding 5 Hz whole-window recomputation.
+    let coordinator: GlobalArchiveTaskCoordinator
 
     @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
+    @State private var isRootFolderExpanded = true
     @State private var isWindowDropTargeted = false
     @State private var isNewArchiveDropTargeted = false
 
@@ -67,28 +76,25 @@ struct MainWindowView: View {
                 if model.hasOpenArchive || model.isLoadingArchive {
                     ArchiveBrowserView(
                         model: model,
-                        isEngineBusy: coordinator.isEngineBusy
+                        isEngineBusy: busyState.isBusy
                     )
                 } else {
                     EmptyDropView(
                         isDropTargeted: isWindowDropTargeted,
-                        isEngineBusy: coordinator.isEngineBusy,
+                        isEngineBusy: busyState.isBusy,
                         loadErrorMessage: model.loadErrorMessage,
                         onOpen: { model.presentOpenPanel() },
                         onNewArchive: { model.presentNewArchiveSheet() }
                     )
                 }
 
-                BottomStatusBarView(
+                BottomStatusBarHostView(
                     windowID: model.windowID,
                     visibleItemCount: model.visibleRows.count,
                     selectedCount: model.selectedEntryIDs.count,
                     isSearching: model.isSearching,
                     hasOpenArchive: model.hasOpenArchive,
-                    capsuleState: coordinator.capsuleState(for: model.windowID),
-                    isOtherWindowBusy: coordinator.isBusyForOtherWindow(model.windowID),
-                    onCancelTask: { coordinator.cancelActiveTask() },
-                    onDismissCapsule: { coordinator.dismissCompletedCapsule(for: model.windowID) }
+                    coordinator: coordinator
                 )
             }
             .overlay {
@@ -127,7 +133,7 @@ struct MainWindowView: View {
                     Label(L10n.text("toolbar.new_archive"), systemImage: "doc.badge.plus")
                 }
                 .labelStyle(.titleAndIcon)
-                .disabled(coordinator.isEngineBusy)
+                .disabled(busyState.isBusy)
                 .onDrop(of: [.fileURL], isTargeted: $isNewArchiveDropTargeted) { providers in
                     handleDropProviders(providers, forceCreateArchive: true)
                 }
@@ -140,15 +146,12 @@ struct MainWindowView: View {
                 .labelStyle(.titleAndIcon)
             }
 
+            if #available(macOS 26.0, *) {
+                ToolbarSpacer(.fixed, placement: .primaryAction)
+            }
+
             ToolbarItem(placement: .primaryAction) {
-                Button {
-                    model.presentExtractSheet(preferSelected: false)
-                } label: {
-                    Label(L10n.text("toolbar.extract"), systemImage: "arrow.down.to.line")
-                }
-                .labelStyle(.titleAndIcon)
-                .buttonStyle(.borderedProminent)
-                .disabled(!model.canExtract || coordinator.isEngineBusy)
+                extractToolbarButton
             }
         }
         .onDrop(of: [.fileURL], isTargeted: $isWindowDropTargeted) { providers in
@@ -188,20 +191,61 @@ struct MainWindowView: View {
                 }
             )
         }
+        .preferredColorScheme(model.debugColorSchemeOverride)
     }
 
-    /// Sidebar starts directly with the single collapsible `归档 / Archive` root node (no duplicate header).
+    @ViewBuilder
+    private var extractToolbarButton: some View {
+        let isDisabled = !model.canExtract || busyState.isBusy
+        if #available(macOS 26.0, *) {
+            Button {
+                model.presentExtractSheet(preferSelected: false)
+            } label: {
+                Label(L10n.text("toolbar.extract"), systemImage: "arrow.down.to.line")
+            }
+            .labelStyle(.titleAndIcon)
+            .buttonStyle(.glassProminent)
+            .tint(Color.accentColor)
+            .disabled(isDisabled)
+        } else {
+            Button {
+                model.presentExtractSheet(preferSelected: false)
+            } label: {
+                Label(L10n.text("toolbar.extract"), systemImage: "arrow.down.to.line")
+            }
+            .labelStyle(.titleAndIcon)
+            .buttonStyle(.borderedProminent)
+            .tint(Color.accentColor)
+            .disabled(isDisabled)
+        }
+    }
+
+    /// Sidebar starts directly with the single expanded `归档 / Archive` root node (no duplicate header).
     @ViewBuilder
     private var sidebarView: some View {
-        if model.hasOpenArchive && !model.rootFolderNodes.isEmpty && !(model.inspection?.isSingleFileStream ?? false) {
-            List(model.rootFolderNodes, children: \.children, selection: folderSelectionBinding) { node in
-                Label(
-                    node.name,
-                    systemImage: node.id.isEmpty ? "archivebox" : "folder"
-                )
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .tag(node.id)
+        if model.hasOpenArchive,
+           let rootNode = model.rootFolderNodes.first,
+           !(model.inspection?.isSingleFileStream ?? false) {
+            List(selection: folderSelectionBinding) {
+                if let children = rootNode.children, !children.isEmpty {
+                    DisclosureGroup(isExpanded: $isRootFolderExpanded) {
+                        OutlineGroup(children, children: \.children) { node in
+                            Label(node.name, systemImage: "folder")
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                                .tag(node.id)
+                        }
+                    } label: {
+                        Label(rootNode.name, systemImage: "archivebox")
+                            .lineLimit(1)
+                            .tag(rootNode.id)
+                    }
+                    .tag(rootNode.id)
+                } else {
+                    Label(rootNode.name, systemImage: "archivebox")
+                        .lineLimit(1)
+                        .tag(rootNode.id)
+                }
             }
             .listStyle(.sidebar)
             .padding(.top, 4)

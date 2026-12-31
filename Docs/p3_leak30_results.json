@@ -1,0 +1,62 @@
+{
+  "batches": 2,
+  "batchReports": [
+    {
+      "batch": 1,
+      "checkpoints": [
+        {
+          "deltaFromWarmupMiB": 2.2,
+          "footprintMiB": 131.72,
+          "openFDs": 10,
+          "round": 10
+        },
+        {
+          "deltaFromWarmupMiB": 3.28,
+          "footprintMiB": 132.8,
+          "openFDs": 10,
+          "round": 20
+        },
+        {
+          "deltaFromWarmupMiB": 3.83,
+          "footprintMiB": 133.34,
+          "openFDs": 10,
+          "round": 30
+        }
+      ]
+    },
+    {
+      "batch": 2,
+      "checkpoints": [
+        {
+          "deltaFromWarmupMiB": 2.39,
+          "footprintMiB": 131.91,
+          "openFDs": 10,
+          "round": 10
+        },
+        {
+          "deltaFromWarmupMiB": 3.45,
+          "footprintMiB": 132.97,
+          "openFDs": 10,
+          "round": 20
+        },
+        {
+          "deltaFromWarmupMiB": 5.34,
+          "footprintMiB": 134.86,
+          "openFDs": 10,
+          "round": 30
+        }
+      ]
+    }
+  ],
+  "pid": 86954,
+  "roundsPerBatch": 30,
+  "settleSeconds": 30,
+  "warmupFootprintMiB": 129.52,
+  "warmupOpenFDs": 10,
+  "leaksAtExit": {
+    "exitCode": 0,
+    "summary": "Process 86954: 0 leaks for 0 total leaked bytes.",
+    "leakCount": 0,
+    "leakedBytes": 0
+  }
+}

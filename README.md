@@ -1,1 +1,83 @@
-# Quick-Zip
+# 便捷 zip（Quick-zip）
+
+轻量、免费、纯离线的 macOS 原生压缩与解压工具。拖入文件即可创建 ZIP、7z 或 TAR.GZ，打开压缩包即可浏览包内目录与按需安全解压。无账号、无订阅、无广告、无联网请求。
+
+- **中文显示名**：便捷 zip
+- **英文显示名**：`Quick-zip`
+- **Bundle Identifier**：`com.altair.quickzip`
+- **系统要求**：macOS 14.0+（Apple Silicon `arm64` 首发；macOS 26+ 启用原生 Liquid Glass，macOS 14–15 及减少透明度/高对比度自动使用不透明系统语义表面）
+- **随包引擎**：静态编译锁定版 `libarchive 3.8.12` + `xz/liblzma 5.8.5`，仅链接 macOS 系统库（`zlib`、`libbz2`、`libiconv`、`CommonCrypto`），**零 Homebrew 动态库依赖**，可在干净 macOS 离线运行。
+
+---
+
+## 首版格式支持
+
+| 格式 | 浏览包内目录 | 按选中项解压 | 全部解压 | 创建 |
+| --- | :---: | :---: | :---: | :---: |
+| ZIP / ZIP64 | 支持 | 支持 | 支持 | 支持（默认 Deflate，自动 ZIP64，UTF-8） |
+| ZIP 密码（ZipCrypto / WinZip AES-128·256） | 支持 | 支持 | 支持 | 后续（V1.1） |
+| 老非 UTF-8 ZIP（GBK / CP437 / Shift-JIS） | 支持（按需内联切换编码） | 支持 | 支持 | —（新包一律 UTF-8） |
+| 7z（普通 / 固实 LZMA2，未加密） | 支持 | 支持 | 支持 | 支持（默认单线程低内存 LZMA2） |
+| RAR4 / RAR5（未加密单卷） | 支持 | 支持 | 支持 | — |
+| TAR / TAR.GZ / TGZ / TAR.XZ / TAR.BZ2 | 支持 | 支持 | 支持 | 首版创建 TAR.GZ |
+| 单文件 GZ / XZ / BZ2 | 单文件视图 | — | 支持（去一层后缀输出单文件） | — |
+
+---
+
+## 安全与文件保护设计
+
+1. **App Sandbox**：启用 `com.apple.security.app-sandbox`、`files.user-selected.read-write`、`files.bookmarks.app-scope`；打开归档仅获只读访问权，输出目录由系统面板授权。
+2. **路径与句柄防护**：拒绝越界路径（`..`/绝对路径/盘符/NUL）、符号链接、硬链接及设备特殊条目；检测 APFS 语义下的大小写与 Unicode NFC/NFD 碰撞及文件-目录冲突；全程通过目录文件描述符 `mkdirat`/`openat(..., O_NOFOLLOW)` 写入。
+3. **原子无覆盖提交**：同卷独占私有暂存目录（`.QuickZipStaging-<UUID>`, `0700`）+ `renameatx_np(..., RENAME_EXCL)` 提交；目标重名自动递增 `名称 (2)` 并保留 `.tar.gz` 等复合扩展名，永不覆写已有结果或损坏原文件。
+4. **资源与内存预算**：默认每任务 `128 MiB` 解码内存上限（在分配 LZMA/PPMd 字典前即拦截超限归档），同时校验条目数、展开写出量、源文件指纹一致性及目标卷与 7z 临时目录磁盘空间。
+
+---
+
+## 本地运行与从零构建
+
+### 1. 直接运行本地测试制品
+若工作区包含已构建的本地测试包，可直接双击或终端启动：
+```bash
+open Release/Quick-zip.app
+```
+> 本地测试包采用 Ad-Hoc 临时签名与 App Sandbox；外部公开发布需另行配置 Apple Developer ID、Hardened Runtime 与 Notarization 公证。
+
+### 2. 从零复现随包静态引擎
+```bash
+# 下载校验官方锁定版 xz 5.8.5 与 libarchive 3.8.12，应用补丁并纯静态编译
+./Vendor/scripts/build_deps.sh --arch arm64
+# （候选 Universal 2 双架构：./Vendor/scripts/build_deps.sh --arch universal）
+```
+
+### 3. 编译与运行测试
+```bash
+# SwiftPM 核心测试（含 FileIO 安全边界与 ASan/TSan）
+swift test
+swift test --sanitize=address
+swift test --sanitize=thread
+
+# Xcode 工程 Release 构建与宿主全量测试
+xcodebuild -project Quick-zip.xcodeproj -scheme Quick-zip -configuration Release -derivedDataPath DerivedData build
+xcodebuild -project Quick-zip.xcodeproj -scheme Quick-zip -configuration Debug -derivedDataPath DerivedData test
+
+# 测试完成后清理临时构建缓存
+rm -rf .build DerivedData
+```
+
+---
+
+## 仓库目录结构
+
+- `QuickZipApp/`：SwiftUI + AppKit 主应用源码、双语 `xcstrings`、沙盒权限、`Info.plist` 与图标资源
+- `ArchiveCore/`：`CLibArchive` 薄 C 桥接、`Models/`、`FileIO/` 安全磁盘护栏、`Engine/` 事务引擎、`Probe/` 命令行探针
+- `Vendor/`：`versions.lock.json`、分配前内存预算补丁 `patches/`、离线构建脚本 `scripts/` 与 `THIRD_PARTY_LICENSES.txt`
+- `QuickZipTests/`：轻量无敏感数据夹具、`FileIOTests/`、`ArchiveCoreTests/`、`QuickZipAppTests/` 与自动化验收脚本
+- `Docs/`：[P0-Engine-Report.md](Docs/P0-Engine-Report.md) 与 [P3-Release-Verification.md](Docs/P3-Release-Verification.md)
+
+---
+
+## 第三方许可
+
+完整许可文本随包内置于应用「关于便捷 zip → 第三方开源许可」及 [Vendor/THIRD_PARTY_LICENSES.txt](Vendor/THIRD_PARTY_LICENSES.txt)：
+- **libarchive 3.8.12**：BSD-2-Clause License（含可审计最小补丁 `Vendor/patches/01-decoder-memlimit.patch`）
+- **XZ Utils / liblzma 5.8.5**：0BSD / Public Domain

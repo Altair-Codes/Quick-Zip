@@ -1,0 +1,18 @@
+{
+  "method": "in-process NSWindow CADisplayLink frame cadence telemetry (11s continuous scroll + 2x search + NewArchiveSheet under active ZIP high compression)",
+  "devToolsSecurityStatus": "Developer mode is currently disabled.",
+  "xctraceNote": "Developer mode is disabled on this host, so headless xctrace kdebug recording requires interactive admin authorization; CADisplayLink telemetry directly measured real AppKit/SwiftUI VSync cadence.",
+  "displayLinkFrames": 575,
+  "displayRefreshHz": 60,
+  "hitchTimeRatioMsPerSec": 128.218,
+  "maxFrameIntervalMs": 432.55,
+  "maxScrollCallbackWorkMs": 9.849,
+  "measuredDurationSec": 11.01,
+  "peakEndFootprintMiB": 98.03,
+  "scrollFramesDriven": 518,
+  "scrollPhaseHitchCount": 5,
+  "scrollPhaseHitchRatioMsPerSec": 19.444,
+  "tableScrollFound": true,
+  "totalHitchCount": 15,
+  "totalHitchMs": 1412.16
+}

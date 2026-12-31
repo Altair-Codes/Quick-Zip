@@ -2,6 +2,7 @@ import AppKit
 import ArchiveCore
 import Foundation
 import Observation
+import SwiftUI
 
 struct FolderNode: Identifiable, Hashable, Sendable {
     /// Empty string `""` represents the archive root (`归档 / Archive`).
@@ -18,6 +19,8 @@ struct ArchiveTableRow: Identifiable, Hashable, Sendable {
     let kind: ArchiveEntryKind
     let size: Int64?
     let modificationDate: Date?
+    let sizeText: String
+    let modifiedText: String
     let isEncrypted: Bool
 
     /// Sort key placing folders first or alphabetical cleanly
@@ -85,6 +88,8 @@ final class ArchiveWindowModel {
     // Active sheet & alert
     var activeSheet: ActiveSheet?
     var alertMessage: String?
+    /// Used exclusively by P3 screenshot verification to inspect Light vs Dark rendering cleanly.
+    var debugColorSchemeOverride: ColorScheme? = nil
 
     // Pre-indexed folder map for O(1) folder switching
     private var entriesByParentFolder: [String: [ArchiveTableRow]] = [:]
@@ -337,6 +342,16 @@ final class ArchiveWindowModel {
         by order: [KeyPathComparator<ArchiveTableRow>]
     ) -> [ArchiveTableRow] {
         guard !order.isEmpty else { return rows }
+        // Keep folders grouped first when using the default ascending name sort, matching Finder & mockups
+        let isDefaultNameSort = (order.count == 1 && order[0].keyPath == \ArchiveTableRow.displayName && order[0].order == .forward)
+        if isDefaultNameSort {
+            return rows.sorted { lhs, rhs in
+                let lDir = lhs.kind == .directory
+                let rDir = rhs.kind == .directory
+                if lDir != rDir { return lDir }
+                return lhs.displayName.localizedStandardCompare(rhs.displayName) == .orderedAscending
+            }
+        }
         return rows.sorted(using: order)
     }
 
@@ -351,11 +366,17 @@ final class ArchiveWindowModel {
         var allRows: [ArchiveTableRow] = []
         allRows.reserveCapacity(entries.count)
 
+        let byteFormatter = ByteCountFormatter()
+        byteFormatter.countStyle = .file
+        let dateFormatter = DateFormatter()
+        dateFormatter.dateStyle = .medium
+        dateFormatter.timeStyle = .short
+
         var explicitDirPaths: Set<String> = []
         var childFolderNamesByParent: [String: Set<String>] = ["" : []]
         var syntheticID: UInt64 = UInt64.max - 1
 
-        // 1. Collect explicit entries and infer implicit parent directories
+        // 1. Collect explicit entries and infer implicit parent directories (pre-formatting display strings off main thread)
         for entry in entries {
             let trimmed = entry.path
                 .replacingOccurrences(of: "\\", with: "/")
@@ -366,6 +387,16 @@ final class ArchiveWindowModel {
             guard let leafName = parts.last else { continue }
             let parentPath = parts.dropLast().joined(separator: "/")
 
+            let sizeText: String
+            if entry.kind == .directory {
+                sizeText = "--"
+            } else if let sz = entry.size {
+                sizeText = byteFormatter.string(fromByteCount: sz)
+            } else {
+                sizeText = "--"
+            }
+            let modText = entry.modificationDate.map { dateFormatter.string(from: $0) } ?? "--"
+
             let row = ArchiveTableRow(
                 id: entry.id,
                 displayName: leafName,
@@ -374,6 +405,8 @@ final class ArchiveWindowModel {
                 kind: entry.kind,
                 size: entry.size,
                 modificationDate: entry.modificationDate,
+                sizeText: sizeText,
+                modifiedText: modText,
                 isEncrypted: entry.isEncrypted
             )
             byParent[parentPath, default: []].append(row)
@@ -408,6 +441,8 @@ final class ArchiveWindowModel {
                         kind: .directory,
                         size: nil,
                         modificationDate: nil,
+                        sizeText: "--",
+                        modifiedText: "--",
                         isEncrypted: false
                     )
                     syntheticID &-= 1

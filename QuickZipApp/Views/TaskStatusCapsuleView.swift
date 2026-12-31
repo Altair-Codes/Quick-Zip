@@ -2,6 +2,31 @@ import AppKit
 import ArchiveCore
 import SwiftUI
 
+/// Isolated host view that subscribes to high-frequency progress updates (`coordinator.activeTask`)
+/// so ONLY the 48 pt bottom status bar re-renders during archive operations — never the file Table.
+struct BottomStatusBarHostView: View {
+    let windowID: UUID
+    let visibleItemCount: Int
+    let selectedCount: Int
+    let isSearching: Bool
+    let hasOpenArchive: Bool
+    @Bindable var coordinator: GlobalArchiveTaskCoordinator
+
+    var body: some View {
+        BottomStatusBarView(
+            windowID: windowID,
+            visibleItemCount: visibleItemCount,
+            selectedCount: selectedCount,
+            isSearching: isSearching,
+            hasOpenArchive: hasOpenArchive,
+            capsuleState: coordinator.capsuleState(for: windowID),
+            isOtherWindowBusy: coordinator.isBusyForOtherWindow(windowID),
+            onCancelTask: { coordinator.cancelActiveTask() },
+            onDismissCapsule: { coordinator.dismissCompletedCapsule(for: windowID) }
+        )
+    }
+}
+
 /// Fixed 48 pt bottom status bar reserving space so the Liquid Glass task capsule never covers table rows.
 struct BottomStatusBarView: View {
     let windowID: UUID

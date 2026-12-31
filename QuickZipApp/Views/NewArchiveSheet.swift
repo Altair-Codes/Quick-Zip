@@ -77,6 +77,7 @@ struct NewArchiveSheet: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             // 3. Compression level segmented control + helper line
@@ -93,6 +94,7 @@ struct NewArchiveSheet: View {
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
+                    .frame(maxWidth: .infinity, alignment: .leading)
 
                     Text(L10n.compressionLevelHelp(compressionLevel))
                         .font(.system(size: 11.5))
