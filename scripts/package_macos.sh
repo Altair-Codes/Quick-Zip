@@ -10,7 +10,8 @@ set -euo pipefail
 #
 # Usage:
 #   ./scripts/package_macos.sh [--output-dir <dir>] [--version <X.Y.Z>]
-#                              [--build-number <N>] [--keep-app]
+#                              [--build-number <N>] [--repo <owner/repo>]
+#                              [--notes <text>] [--keep-app]
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -19,6 +20,8 @@ cd "$ROOT_DIR"
 OUTPUT_DIR="$ROOT_DIR/Release"
 VERSION_OVERRIDE=""
 BUILD_NUMBER_OVERRIDE=""
+REPO_SLUG="Altair-Codes/Quick-Zip"
+RELEASE_NOTES="QuickZip（快捷压缩）macOS Universal 通用发行版更新"
 KEEP_APP="0"
 
 while [[ $# -gt 0 ]]; do
@@ -33,6 +36,14 @@ while [[ $# -gt 0 ]]; do
       ;;
     --build-number)
       BUILD_NUMBER_OVERRIDE="$2"
+      shift 2
+      ;;
+    --repo)
+      REPO_SLUG="$2"
+      shift 2
+      ;;
+    --notes)
+      RELEASE_NOTES="$2"
       shift 2
       ;;
     --keep-app)
@@ -65,6 +76,7 @@ INFO_PLIST="$ROOT_DIR/QuickZipApp/Resources/Info.plist"
 ENTITLEMENTS="$ROOT_DIR/QuickZipApp/Resources/QuickZip.entitlements"
 FINDER_ENTITLEMENTS="$ROOT_DIR/QuickZipFinder/QuickZipFinder.entitlements"
 VERSION="${VERSION_OVERRIDE:-$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$INFO_PLIST")}"
+BUILD_NUM="${BUILD_NUMBER_OVERRIDE:-$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$INFO_PLIST")}"
 
 WORK_TMP="$(mktemp -d "${TMPDIR:-/tmp}/quickzip-package-universal.XXXXXX")"
 MNT_DIR="$WORK_TMP/dmg-mnt"
@@ -212,10 +224,18 @@ if [[ "$KEEP_APP" == "1" ]]; then
   codesign --verify --deep --strict "$OUTPUT_DIR/QuickZip.app"
 fi
 
-DMG_PATH="$OUTPUT_DIR/QuickZip-${VERSION}-universal.dmg"
-rm -f "$DMG_PATH"
+DMG_NAME="QuickZip-${VERSION}-universal.dmg"
+ZIP_NAME="QuickZip-${VERSION}-universal.zip"
+DMG_PATH="$OUTPUT_DIR/$DMG_NAME"
+ZIP_PATH="$OUTPUT_DIR/$ZIP_NAME"
+MANIFEST_PATH="$OUTPUT_DIR/update-manifest.json"
+SHA_FILE="$OUTPUT_DIR/SHA256SUMS.txt"
+rm -f "$DMG_PATH" "$ZIP_PATH" "$MANIFEST_PATH" "$SHA_FILE"
 
-echo "[package] Creating verified Universal DMG: $(basename "$DMG_PATH")..."
+echo "[package] Creating ZIP archive for in-app hot update: ${ZIP_NAME}..."
+ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$ZIP_PATH"
+
+echo "[package] Creating verified Universal DMG: ${DMG_NAME}..."
 ditto "$APP_PATH" "$STAGE_DIR/QuickZip.app"
 ln -s /Applications "$STAGE_DIR/Applications"
 
@@ -236,8 +256,65 @@ if ! codesign -d --entitlements - --xml "$MNT_DIR/QuickZip.app/Contents/PlugIns/
 fi
 hdiutil detach "$MNT_DIR" -force >/dev/null
 
+TAG="v${VERSION}"
+ZIP_SHA256="$(shasum -a 256 "$ZIP_PATH" | awk '{print $1}')"
+DMG_SHA256="$(shasum -a 256 "$DMG_PATH" | awk '{print $1}')"
+ZIP_BYTES="$(stat -f%z "$ZIP_PATH")"
+PUBLISHED_AT="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+MIN_MACOS="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$APP_PLIST" 2>/dev/null || echo '14.0')"
+
+cat > "$SHA_FILE" <<EOF
+${DMG_SHA256}  ${DMG_NAME}
+${ZIP_SHA256}  ${ZIP_NAME}
+EOF
+
+python3 - "$MANIFEST_PATH" "$VERSION" "$BUILD_NUM" "$TAG" "$PUBLISHED_AT" "$MIN_MACOS" "$RELEASE_NOTES" "$REPO_SLUG" "$ZIP_NAME" "$DMG_NAME" "$ZIP_SHA256" "$ZIP_BYTES" <<'PY'
+import json, sys
+
+(
+    manifest_path,
+    version,
+    build_num,
+    tag,
+    published_at,
+    min_macos,
+    release_notes,
+    repo_slug,
+    zip_name,
+    dmg_name,
+    zip_sha256,
+    zip_bytes,
+) = sys.argv[1:]
+
+manifest = {
+    "schemaVersion": 1,
+    "appName": "QuickZip",
+    "bundleIdentifier": "com.altair.quickzip",
+    "version": version,
+    "build": int(build_num),
+    "tag": tag,
+    "publishedAt": published_at,
+    "minimumMacOS": min_macos,
+    "releaseNotes": release_notes,
+    "releaseUrl": f"https://github.com/{repo_slug}/releases/tag/{tag}",
+    "assets": {
+        "universal": {
+            "zipUrl": f"https://github.com/{repo_slug}/releases/download/{tag}/{zip_name}",
+            "dmgUrl": f"https://github.com/{repo_slug}/releases/download/{tag}/{dmg_name}",
+            "sha256": zip_sha256,
+            "sizeBytes": int(zip_bytes),
+        }
+    },
+}
+
+with open(manifest_path, "w", encoding="utf-8") as f:
+    json.dump(manifest, f, ensure_ascii=False, indent=2)
+    f.write("\n")
+PY
+
 echo "[package] Packaged artifacts:"
-ls -lh "$DMG_PATH"
+ls -lh "$DMG_PATH" "$ZIP_PATH" "$MANIFEST_PATH" "$SHA_FILE"
+cat "$SHA_FILE"
 if [[ "$KEEP_APP" == "1" ]]; then
   du -sh "$OUTPUT_DIR/QuickZip.app"
 fi

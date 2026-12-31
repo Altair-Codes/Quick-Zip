@@ -147,4 +147,79 @@ final class QuickZipAppTests: XCTestCase {
         XCTAssertTrue(prefs.showMenuBarIcon)
         XCTAssertEqual(prefs.finderMode, .autoYieldToQuickExtensions)
     }
+
+    func testUpdateManifestDecodingVersionComparisonWhitelistAndSHA256() throws {
+        XCTAssertEqual(QuickZipSemanticVersion(rawString: "v1.1.1"), QuickZipSemanticVersion(major: 1, minor: 1, patch: 1))
+        XCTAssertTrue(QuickZipSemanticVersion.isNewer(
+            candidateVersion: "1.2.0",
+            candidateBuild: 1,
+            thanCurrentVersion: "1.1.1",
+            currentBuild: 99
+        ))
+        XCTAssertTrue(QuickZipSemanticVersion.isNewer(
+            candidateVersion: "1.1.1",
+            candidateBuild: 5,
+            thanCurrentVersion: "1.1.1",
+            currentBuild: 4
+        ))
+        XCTAssertFalse(QuickZipSemanticVersion.isNewer(
+            candidateVersion: "1.1.1",
+            candidateBuild: 4,
+            thanCurrentVersion: "1.1.1",
+            currentBuild: 4
+        ))
+
+        let json = Data("""
+        {
+          "schemaVersion": 1,
+          "appName": "QuickZip",
+          "bundleIdentifier": "com.altair.quickzip",
+          "version": "1.1.1",
+          "build": 4,
+          "tag": "v1.1.1",
+          "publishedAt": "2026-12-31T08:00:00Z",
+          "minimumMacOS": "14.0",
+          "releaseNotes": "支持应用内热更新",
+          "releaseUrl": "https://github.com/Altair-Codes/Quick-Zip/releases/tag/v1.1.1",
+          "assets": {
+            "universal": {
+              "zipUrl": "https://github.com/Altair-Codes/Quick-Zip/releases/download/v1.1.1/QuickZip-1.1.1-universal.zip",
+              "dmgUrl": "https://github.com/Altair-Codes/Quick-Zip/releases/download/v1.1.1/QuickZip-1.1.1-universal.dmg",
+              "sha256": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+              "sizeBytes": 3145728
+            }
+          }
+        }
+        """.utf8)
+        let manifest = try JSONDecoder().decode(QuickZipUpdateManifestDTO.self, from: json)
+        XCTAssertEqual(manifest.selectAsset(forArchitecture: "arm64")?.sizeBytes, 3145728)
+        XCTAssertEqual(manifest.selectAsset(forArchitecture: "x86_64")?.sizeBytes, 3145728)
+
+        XCTAssertTrue(QuickZipUpdateSecurityValidator.validateDownloadURL(
+            URL(string: manifest.assets["universal"]!.zipUrl)!
+        ))
+        XCTAssertFalse(QuickZipUpdateSecurityValidator.validateDownloadURL(
+            URL(string: "http://github.com/Altair-Codes/Quick-Zip/releases/download/v1.1.1/QuickZip.zip")!
+        ))
+        XCTAssertFalse(QuickZipUpdateSecurityValidator.validateDownloadURL(
+            URL(string: "https://untrusted.example.com/QuickZip.zip")!
+        ))
+
+        let payload = tempDir.appendingPathComponent("update-payload.zip")
+        try Data("QuickZip-HotUpdate-Payload".utf8).write(to: payload)
+        let digest = try QuickZipUpdateSecurityValidator.sha256Hex(ofFileAt: payload)
+        XCTAssertEqual(digest.count, 64)
+        XCTAssertTrue(try QuickZipUpdateSecurityValidator.verifyChecksum(fileURL: payload, expectedSHA256: digest.uppercased()))
+        let tampered = (digest.hasPrefix("a") ? "b" : "a") + String(digest.dropFirst())
+        XCTAssertFalse(try QuickZipUpdateSecurityValidator.verifyChecksum(fileURL: payload, expectedSHA256: tampered))
+
+        XCTAssertTrue(QuickZipUpdateSecurityValidator.satisfiesMinimumMacOS(
+            "14.0",
+            current: OperatingSystemVersion(majorVersion: 14, minorVersion: 5, patchVersion: 0)
+        ))
+        XCTAssertFalse(QuickZipUpdateSecurityValidator.satisfiesMinimumMacOS(
+            "15.0",
+            current: OperatingSystemVersion(majorVersion: 14, minorVersion: 7, patchVersion: 0)
+        ))
+    }
 }

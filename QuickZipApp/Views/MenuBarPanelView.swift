@@ -5,12 +5,13 @@ import SwiftUI
 struct MenuBarPanelView: View {
     @Bindable var settings: QuickZipSettingsStore
     @Bindable var coordinator: GlobalArchiveTaskCoordinator
+    @Bindable var updateManager: QuickZipUpdateManager
     let onOpenMainWindow: (MainNavSection) -> Void
     let onOpenArchiveViaPanel: () -> Void
     let onQuickCompressFilesViaPanel: () -> Void
 
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.0"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.1"
     }
 
     var body: some View {
@@ -26,6 +27,18 @@ struct MenuBarPanelView: View {
                 Text("v\(appVersion)")
                     .font(.caption.monospaced())
                     .foregroundStyle(.secondary)
+            }
+
+            // Update available banner
+            if case let .available(manifest, _) = updateManager.phase {
+                Button {
+                    onOpenMainWindow(.settings)
+                } label: {
+                    Label("发现新版本 v\(manifest.version)，点击应用内更新", systemImage: "arrow.down.circle.fill")
+                        .font(.caption.weight(.medium))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(QuickZipPrimaryPillButtonStyle())
             }
 
             // Active background task progress card
@@ -166,6 +179,16 @@ struct MenuBarPanelView: View {
                 }
                 .buttonStyle(QuickZipSecondaryPillButtonStyle())
                 .controlSize(.small)
+
+                Button("检查更新") {
+                    onOpenMainWindow(.settings)
+                    Task {
+                        await updateManager.checkForUpdates(silent: false)
+                    }
+                }
+                .buttonStyle(QuickZipSecondaryPillButtonStyle())
+                .controlSize(.small)
+                .disabled(updateManager.phase.isBusy)
 
                 Spacer()
 

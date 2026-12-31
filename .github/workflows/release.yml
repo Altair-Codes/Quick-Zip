@@ -106,20 +106,24 @@ jobs:
             CODE_SIGN_IDENTITY="-"
           rm -rf .ci-derived-test
 
-      - name: Package verified Universal DMG (arm64 + x86_64)
+      - name: Package verified Universal DMG, ZIP & update-manifest.json (arm64 + x86_64)
         run: |
           chmod +x scripts/package_macos.sh
           ./scripts/package_macos.sh \
             --version "${{ steps.meta.outputs.version }}" \
             --build-number "${{ github.run_number }}" \
+            --repo "${{ github.repository }}" \
+            --notes "QuickZip v${{ steps.meta.outputs.version }}（Universal 通用版 · 支持应用内热更新、Finder 右键扩展、快捷扩展联动、静默菜单栏与 ZIP 加密分卷）" \
             --output-dir dist
 
-      - name: Generate SHA256SUMS
+      - name: Verify packaged artifacts & SHA256SUMS
         run: |
           set -euo pipefail
           cd dist
-          shasum -a 256 *.dmg > SHA256SUMS.txt
-          cat SHA256SUMS.txt
+          test -f update-manifest.json
+          test -f SHA256SUMS.txt
+          shasum -a 256 -c SHA256SUMS.txt
+          cat update-manifest.json
           ls -lh
 
       - name: Upload macOS Universal release artifacts
@@ -162,6 +166,7 @@ jobs:
             "" \
             "### 安装包说明" \
             "- **macOS Universal 通用镜像（同时支持 Apple Silicon 与 Intel）**：\`QuickZip-${VERSION}-universal.dmg\`" \
+            "- **应用内热更新包与清单**：\`QuickZip-${VERSION}-universal.zip\` + \`update-manifest.json\`（安装 v1.1.1+ 后可在「设置 → 应用内更新」或菜单栏一键检查、SHA-256 校验、原子替换并重启）" \
             "- **完整性校验**：\`SHA256SUMS.txt\`" \
             "" \
             "安装包内为单一 Universal（\`arm64\` + \`x86_64\`）应用 \`QuickZip.app\` 及内嵌沙盒 Finder 扩展 \`QuickZipFinder.appex\`（\`com.altair.quickzip.finder\`），内嵌静态编译的 \`libarchive 3.8.12\` + \`liblzma 5.8.5\`（零 Homebrew 动态库依赖），支持 ZIP AES-256 加密、多卷分卷、右键静默压缩/解压、顶部菜单栏常驻及与「快捷扩展 (QuickExtensions)」双向联动，并通过 \`codesign --verify --deep --strict\`、\`lipo -archs\` 全量双架构扫描与 \`hdiutil verify\` 挂载复核。" \

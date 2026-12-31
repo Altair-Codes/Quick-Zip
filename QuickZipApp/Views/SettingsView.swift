@@ -4,13 +4,14 @@ import SwiftUI
 
 struct SettingsView: View {
     @Bindable var settings: QuickZipSettingsStore
+    @Bindable var updateManager: QuickZipUpdateManager
 
     @State private var newKeychainPassword: String = ""
     @State private var showKeychainPasswordEditor: Bool = false
     @State private var showLicenses: Bool = false
 
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.0"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.1"
     }
 
     private var engineVersions: EngineVersions {
@@ -36,7 +37,10 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                QuickZipStatusPill(text: "v\(appVersion) · 纯离线", tone: .neutral)
+                QuickZipStatusPill(
+                    text: updateManager.phase.hasAvailableUpdate ? "有新版本可更新" : "v\(appVersion) · 离线内核",
+                    tone: updateManager.phase.hasAvailableUpdate ? .accent : .neutral
+                )
             }
             .padding(.horizontal, 24)
             .padding(.top, 18)
@@ -47,6 +51,7 @@ struct SettingsView: View {
                     backgroundAndDisplayCard
                     compressionDefaultsCard
                     extractionAndSafetyCard
+                    appUpdateCard
                     aboutAndLicensesCard
                 }
                 .padding(.horizontal, 24)
@@ -391,7 +396,104 @@ struct SettingsView: View {
         .quickZipCard()
     }
 
-    // MARK: - 4. About & Open-Source Licenses
+    // MARK: - 4. In-App Hot Update (GitHub Releases)
+
+    private var appUpdateCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Label("应用内更新（GitHub Releases）", systemImage: "arrow.down.circle")
+                    .font(.headline)
+                Spacer()
+                QuickZipStatusPill(
+                    text: "v\(updateManager.currentVersion) (Build \(updateManager.currentBuild) · \(updateManager.currentArch))",
+                    tone: .neutral
+                )
+            }
+
+            Text("更新源：https://github.com/\(QuickZipUpdateConstants.repositoryOwner)/\(QuickZipUpdateConstants.repositoryName)/releases（压缩/解压核心全程离线，仅检查更新时请求 GitHub）")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            switch updateManager.phase {
+            case .idle:
+                if let checked = updateManager.lastCheckedAt {
+                    Text("上次检查：\(checked.formatted(date: .abbreviated, time: .shortened))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            case .checking:
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("正在拉取最新 update-manifest.json …")
+                        .font(.callout)
+                }
+            case let .upToDate(ver):
+                Label("当前已安装最新版本（v\(ver)）。", systemImage: "checkmark.seal.fill")
+                    .font(.callout)
+                    .foregroundStyle(.green)
+            case let .available(manifest, asset):
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("发现新版本 v\(manifest.version) (Build \(manifest.build)) · \(QuickZipByteFormat.string(asset.sizeBytes))")
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(Color.accentColor)
+                    if !manifest.releaseNotes.isEmpty {
+                        Text(manifest.releaseNotes)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(4)
+                    }
+                    HStack(spacing: 10) {
+                        Button("立即下载更新并重启") {
+                            Task { await updateManager.downloadAndInstallUpdate() }
+                        }
+                        .buttonStyle(QuickZipPrimaryPillButtonStyle())
+                        Button("前往 Releases 页面") {
+                            updateManager.openReleasesPage()
+                        }
+                        .buttonStyle(QuickZipSecondaryPillButtonStyle())
+                    }
+                }
+            case let .downloading(progress):
+                ProgressView(value: progress) {
+                    Text("正在下载更新包：\(Int((progress * 100).rounded()))%")
+                        .font(.callout)
+                        .monospacedDigit()
+                }
+            case .verifying:
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("正在校验 SHA-256 与代码签名…")
+                        .font(.callout)
+                }
+            case .installing:
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("正在原子替换应用并重启…")
+                        .font(.callout)
+                }
+            case let .failed(msg):
+                Label(msg, systemImage: "exclamationmark.triangle.fill")
+                    .font(.callout)
+                    .foregroundStyle(.red)
+            }
+
+            HStack {
+                Toggle("启动时自动静默检查更新", isOn: $updateManager.autoCheckOnLaunch)
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                Spacer()
+                Button("检查更新") {
+                    Task { await updateManager.checkForUpdates(silent: false) }
+                }
+                .buttonStyle(QuickZipSecondaryPillButtonStyle())
+                .disabled(updateManager.phase.isBusy)
+            }
+        }
+        .padding(16)
+        .quickZipCard()
+    }
+
+    // MARK: - 5. About & Open-Source Licenses
 
     private var aboutAndLicensesCard: some View {
         VStack(alignment: .leading, spacing: 10) {

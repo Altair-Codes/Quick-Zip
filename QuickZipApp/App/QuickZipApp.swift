@@ -161,6 +161,7 @@ final class QuickZipAppDelegate: NSObject, NSApplicationDelegate {
         Task { @MainActor in
             wireGlobalRouters()
             QuickZipActionRouter.shared.startListening()
+            QuickZipUpdateManager.shared.triggerStartupCheckIfNeeded()
             finishedLaunching = true
 
             if !pendingURLs.isEmpty {
@@ -263,6 +264,7 @@ struct QuickZipApp: App {
 
     @State private var settings = QuickZipSettingsStore.shared
     @State private var coordinator = GlobalArchiveTaskCoordinator.shared
+    @State private var updateManager = QuickZipUpdateManager.shared
 
     var body: some Scene {
         MenuBarExtra(
@@ -279,6 +281,7 @@ struct QuickZipApp: App {
             MenuBarPanelView(
                 settings: settings,
                 coordinator: coordinator,
+                updateManager: updateManager,
                 onOpenMainWindow: { section in
                     MainWindowPresenter.shared.show(section: section)
                 },
@@ -297,6 +300,12 @@ struct QuickZipApp: App {
             CommandGroup(replacing: .appInfo) {
                 Button(L10n.text("about.title")) {
                     MainWindowPresenter.shared.show(section: .settings)
+                }
+                Button("检查更新…") {
+                    MainWindowPresenter.shared.show(section: .settings)
+                    Task {
+                        await updateManager.checkForUpdates(silent: false)
+                    }
                 }
             }
 

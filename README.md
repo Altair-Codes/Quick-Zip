@@ -7,6 +7,7 @@
 - **英文显示名（`en.lproj/InfoPlist.strings`）**：`QuickZip`
 - **Bundle Identifier**：`com.altair.quickzip`（Finder 扩展：`com.altair.quickzip.finder`）
 - **后台与菜单栏**：支持隐藏程序坞（Dock）图标、后台静默常驻顶部菜单栏，并支持与 [快捷扩展（QuickExtensions）](https://github.com/Altair-Codes/Quick-Extensions) 双向联动与右键菜单智能防重。
+- **应用内热更新**：内置 GitHub Releases `update-manifest.json` 静默检查、HTTPS 白名单下载、SHA-256 与 `codesign` 双重校验及原地原子替换自动重启（核心压缩/解压全程纯离线）。
 - **系统要求**：macOS 14.0+（Universal 2 通用单包，同时支持 Apple Silicon `arm64` 与 Intel `x86_64`；macOS 26+ 启用原生 Liquid Glass，macOS 14–15 及减少透明度/高对比度自动使用不透明系统语义表面）
 - **随包引擎**：静态编译锁定版 `libarchive 3.8.12` + `xz/liblzma 5.8.5`，仅链接 macOS 系统库（`zlib`、`libbz2`、`libiconv`、`CommonCrypto`），**零 Homebrew 动态库依赖**，可在干净 macOS 离线运行。
 

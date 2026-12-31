@@ -11,7 +11,8 @@ struct MainWindowHostView: View {
             model: model,
             settings: QuickZipSettingsStore.shared,
             busyState: GlobalArchiveTaskCoordinator.shared.busyState,
-            coordinator: GlobalArchiveTaskCoordinator.shared
+            coordinator: GlobalArchiveTaskCoordinator.shared,
+            updateManager: QuickZipUpdateManager.shared
         )
         .focusedSceneValue(\.archiveWindowModel, model)
         .background(
@@ -37,6 +38,7 @@ struct MainWindowView: View {
     @Bindable var settings: QuickZipSettingsStore
     @Bindable var busyState: EngineBusyState
     let coordinator: GlobalArchiveTaskCoordinator
+    @Bindable var updateManager: QuickZipUpdateManager
 
     @State private var isRootFolderExpanded = true
     @State private var isWindowDropTargeted = false
@@ -285,6 +287,10 @@ struct MainWindowView: View {
                     Circle()
                         .fill(isSelected ? Color.white : Color.accentColor)
                         .frame(width: 6, height: 6)
+                } else if section == .settings && updateManager.phase.hasAvailableUpdate {
+                    Circle()
+                        .fill(isSelected ? Color.white : Color.orange)
+                        .frame(width: 6, height: 6)
                 }
             }
             .foregroundStyle(isSelected ? Color.white : Color.primary.opacity(0.88))
@@ -336,7 +342,7 @@ struct MainWindowView: View {
             IntegrationHubView(settings: settings)
 
         case .settings:
-            SettingsView(settings: settings)
+            SettingsView(settings: settings, updateManager: updateManager)
         }
     }
 
