@@ -158,7 +158,10 @@ final class P1EngineIntegrationTests: XCTestCase {
         try textData.write(to: textFile)
 
         let photoFile = srcDir.appendingPathComponent("photo.jpg")
-        let photoData = Data((0..<(64 * 1024)).map { UInt8(($0 * 73 + 19) & 0xFF) })
+        let photoBytes: [UInt8] = (0..<(64 * 1024)).map { (idx: Int) -> UInt8 in
+            UInt8((idx * 73 + 19) & 0xFF)
+        }
+        let photoData = Data(photoBytes)
         try photoData.write(to: photoFile)
 
         let outDir = tempDir.appendingPathComponent("out", isDirectory: true)
