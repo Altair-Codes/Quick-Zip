@@ -108,4 +108,18 @@ final class QuickZipAppTests: XCTestCase {
         XCTAssertEqual(WritableArchiveFormat.sevenZip.fullFileName(baseName: "Project Assets.zip"), "Project Assets.7z")
         XCTAssertEqual(WritableArchiveFormat.tarGz.fullFileName(baseName: "Backup.tar.gz"), "Backup.tar.gz")
     }
+
+    func testBundleIdentityAndLocalizedDisplayNames() throws {
+        let appBundle = Bundle.main
+        XCTAssertEqual(appBundle.bundleIdentifier, "com.altair.quickzip")
+        XCTAssertEqual(appBundle.object(forInfoDictionaryKey: "CFBundleName") as? String, "QuickZip")
+        XCTAssertEqual(appBundle.object(forInfoDictionaryKey: "LSHasLocalizedDisplayName") as? Bool, true)
+
+        let zhPath = try XCTUnwrap(appBundle.path(forResource: "InfoPlist", ofType: "strings", inDirectory: nil, forLocalization: "zh-Hans"))
+        let enPath = try XCTUnwrap(appBundle.path(forResource: "InfoPlist", ofType: "strings", inDirectory: nil, forLocalization: "en"))
+        let zhDict = try XCTUnwrap(NSDictionary(contentsOfFile: zhPath) as? [String: String])
+        let enDict = try XCTUnwrap(NSDictionary(contentsOfFile: enPath) as? [String: String])
+        XCTAssertEqual(zhDict["CFBundleDisplayName"], "快捷压缩")
+        XCTAssertEqual(enDict["CFBundleDisplayName"], "QuickZip")
+    }
 }

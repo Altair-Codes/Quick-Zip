@@ -3,8 +3,8 @@
   "strings" : {
     "app.name" : {
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Quick-zip" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "便捷 zip" } }
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "QuickZip" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "快捷压缩" } }
       }
     },
     "toolbar.new_archive" : {
@@ -513,8 +513,8 @@
     },
     "about.title" : {
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "About Quick-zip" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "关于便捷 zip" } }
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "About QuickZip" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "关于快捷压缩" } }
       }
     },
     "about.tagline" : {

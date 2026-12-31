@@ -1,6 +1,6 @@
 {
   "deploymentTarget": "14.0",
-  "defaultArch": "arm64",
+  "defaultArch": "universal",
   "dependencies": {
     "xz": {
       "version": "5.8.5",

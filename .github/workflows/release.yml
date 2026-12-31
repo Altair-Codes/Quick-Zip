@@ -1,4 +1,4 @@
-name: Build, Test and Release Quick-zip
+name: Build, Test and Release QuickZip
 
 on:
   push:
@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   build-and-package:
-    name: Build, Test & Package (macOS)
+    name: Build, Test & Package Universal (macOS)
     runs-on: macos-15
     outputs:
       version: ${{ steps.meta.outputs.version }}
@@ -56,14 +56,14 @@ jobs:
           echo "sdk_ver=${SDK_VER}" >> "$GITHUB_OUTPUT"
           echo "Resolved version=${VERSION}, macOS SDK=${SDK_VER}"
 
-      - name: Cache vendored static dependencies
+      - name: Cache vendored universal static dependencies
         id: vendor-cache
         uses: actions/cache@v4
         with:
           path: |
-            Vendor/prebuilt
+            Vendor/prebuilt/universal
             Vendor/src-cache
-          key: vendor-macos-sdk${{ steps.meta.outputs.sdk_ver }}-universal-${{ hashFiles('Vendor/versions.lock.json', 'Vendor/patches/**', 'Vendor/scripts/build_deps.sh') }}
+          key: vendor-macos-sdk${{ steps.meta.outputs.sdk_ver }}-universal-v2-${{ hashFiles('Vendor/versions.lock.json', 'Vendor/patches/**', 'Vendor/scripts/build_deps.sh') }}
 
       - name: Build vendored static libarchive & liblzma (universal)
         if: steps.vendor-cache.outputs.cache-hit != 'true'
@@ -71,14 +71,16 @@ jobs:
           chmod +x Vendor/scripts/build_deps.sh
           ./Vendor/scripts/build_deps.sh --arch universal
 
-      - name: Verify vendored static libraries have zero Homebrew references
+      - name: Verify vendored universal static libraries
         run: |
           set -euo pipefail
-          for arch in arm64 x86_64 universal; do
-            test -f "Vendor/prebuilt/${arch}/lib/libarchive.a"
-            test -f "Vendor/prebuilt/${arch}/lib/liblzma.a"
+          for lib in Vendor/prebuilt/universal/lib/libarchive.a Vendor/prebuilt/universal/lib/liblzma.a; do
+            test -f "$lib"
+            ARCHS="$(lipo -archs "$lib")"
+            echo "$lib -> $ARCHS"
+            [[ "$ARCHS" == *"arm64"* && "$ARCHS" == *"x86_64"* ]]
           done
-          if strings Vendor/prebuilt/*/lib/*.a | grep -q "/opt/homebrew"; then
+          if strings Vendor/prebuilt/universal/lib/*.a | grep -q "/opt/homebrew"; then
             echo "ERROR: Found /opt/homebrew reference in vendored static libraries!" >&2
             exit 1
           fi
@@ -95,29 +97,19 @@ jobs:
         run: |
           set -euo pipefail
           xcodebuild test \
-            -project Quick-zip.xcodeproj \
-            -scheme Quick-zip \
+            -project QuickZip.xcodeproj \
+            -scheme QuickZip \
             -configuration Debug \
             -destination 'platform=macOS,arch=arm64' \
             -derivedDataPath .ci-derived-test \
-            VENDOR_ARCH=arm64 \
+            VENDOR_ARCH=universal \
             CODE_SIGN_IDENTITY="-"
           rm -rf .ci-derived-test
 
-      - name: Package verified Universal DMG & portable ZIP
+      - name: Package verified Universal DMG (arm64 + x86_64)
         run: |
           chmod +x scripts/package_macos.sh
           ./scripts/package_macos.sh \
-            --arch universal \
-            --version "${{ steps.meta.outputs.version }}" \
-            --build-number "${{ github.run_number }}" \
-            --output-dir dist \
-            --with-zip
-
-      - name: Package verified Apple Silicon (arm64) DMG
-        run: |
-          ./scripts/package_macos.sh \
-            --arch arm64 \
             --version "${{ steps.meta.outputs.version }}" \
             --build-number "${{ github.run_number }}" \
             --output-dir dist
@@ -126,14 +118,14 @@ jobs:
         run: |
           set -euo pipefail
           cd dist
-          shasum -a 256 *.dmg *.zip > SHA256SUMS.txt
+          shasum -a 256 *.dmg > SHA256SUMS.txt
           cat SHA256SUMS.txt
           ls -lh
 
-      - name: Upload macOS release artifacts
+      - name: Upload macOS Universal release artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Quick-zip-${{ steps.meta.outputs.version }}-macos
+          name: QuickZip-${{ steps.meta.outputs.version }}-universal
           path: dist/*
           if-no-files-found: error
 
@@ -146,7 +138,7 @@ jobs:
       - name: Download release artifacts
         uses: actions/download-artifact@v4
         with:
-          name: Quick-zip-${{ needs.build-and-package.outputs.version }}-macos
+          name: QuickZip-${{ needs.build-and-package.outputs.version }}-universal
           path: final-release
 
       - name: Verify downloaded artifacts
@@ -164,32 +156,30 @@ jobs:
         run: |
           set -euo pipefail
           printf '%s\n' \
-            "## 便捷 zip (Quick-zip) ${TAG}" \
+            "## 快捷压缩 (QuickZip) ${TAG}" \
             "" \
             "免费、轻量、纯离线、零遥测的原生 macOS 压缩与解压工具（Bundle ID: \`com.altair.quickzip\`，支持 macOS 14.0+ 及 macOS 26 液态玻璃原生外观）。" \
             "" \
             "### 安装包说明" \
-            "- **macOS 通用镜像（推荐，Apple Silicon & Intel）**：\`Quick-zip_${VERSION}_universal.dmg\`" \
-            "- **macOS Apple Silicon 轻量单架构镜像**：\`Quick-zip_${VERSION}_arm64.dmg\`" \
-            "- **macOS 通用便携压缩包**：\`Quick-zip_${VERSION}_universal.zip\`" \
+            "- **macOS Universal 通用镜像（同时支持 Apple Silicon 与 Intel）**：\`QuickZip-${VERSION}-universal.dmg\`" \
             "- **完整性校验**：\`SHA256SUMS.txt\`" \
             "" \
-            "所有安装包均内嵌静态编译的 \`libarchive 3.8.12\` + \`liblzma 5.8.5\`（零 Homebrew 动态库依赖）、开启 App Sandbox，并通过 \`codesign --verify --deep --strict\` 与 \`hdiutil verify\` 挂载复核。" \
+            "安装包内为单一 Universal（\`arm64\` + \`x86_64\`）应用 \`QuickZip.app\`，内嵌静态编译的 \`libarchive 3.8.12\` + \`liblzma 5.8.5\`（零 Homebrew 动态库依赖）、开启 App Sandbox，并通过 \`codesign --verify --deep --strict\`、\`lipo -archs\` 双架构扫描与 \`hdiutil verify\` 挂载复核。" \
             "" \
             "### macOS 首次打开说明（开源无付费公证版本）" \
-            "将 \`Quick-zip.app\` 拖入「应用程序」后，若因通过浏览器下载带有 macOS 隔离标记而提示无法验证开发者或已损坏，可在终端执行一次以下命令解除下载隔离后直接打开：" \
+            "将 \`QuickZip.app\` 拖入「应用程序」后，若因通过浏览器下载带有 macOS 隔离标记而提示无法验证开发者或已损坏，可在终端执行一次以下命令解除下载隔离后直接打开：" \
             "\`\`\`bash" \
-            "xattr -cr /Applications/Quick-zip.app" \
+            "xattr -cr /Applications/QuickZip.app" \
             "\`\`\`" \
             "或在 **系统设置 → 隐私与安全性** 底部点击「仍要打开」。" \
             > release-notes.md
 
           if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
             gh release upload "$TAG" final-release/* --clobber --repo "${{ github.repository }}"
-            gh release edit "$TAG" --title "Quick-zip ${TAG}" --notes-file release-notes.md --repo "${{ github.repository }}"
+            gh release edit "$TAG" --title "QuickZip ${TAG}" --notes-file release-notes.md --repo "${{ github.repository }}"
           else
             gh release create "$TAG" final-release/* \
               --repo "${{ github.repository }}" \
-              --title "Quick-zip ${TAG}" \
+              --title "QuickZip ${TAG}" \
               --notes-file release-notes.md
           fi

@@ -6,7 +6,7 @@ import Foundation
 import QuartzCore
 
 /// Zero-overhead-by-default verification harness activated ONLY when launched with `--p3-driver <mode>`.
-/// Exercises the real signed Release `Quick-zip.app` process (SwiftUI UI + App Sandbox + GlobalArchiveTaskCoordinator).
+/// Exercises the real signed Release `QuickZip.app` process (SwiftUI UI + App Sandbox + GlobalArchiveTaskCoordinator).
 @MainActor
 final class P3VerificationDriver {
     static let shared = P3VerificationDriver()
@@ -771,7 +771,7 @@ final class P3VerificationDriver {
             let out = work.appendingPathComponent("out", isDirectory: true)
             try FileManager.default.createDirectory(at: src, withIntermediateDirectories: true)
             try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
-            try Data(String(repeating: "Quick-zip 30-round leak verification line\n", count: 800).utf8)
+            try Data(String(repeating: "QuickZip 30-round leak verification line\n", count: 800).utf8)
                 .write(to: src.appendingPathComponent("doc.txt"))
             try Data(repeating: 0x42, count: 64 * 1024)
                 .write(to: src.appendingPathComponent("blob.bin"))

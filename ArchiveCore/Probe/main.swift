@@ -257,7 +257,7 @@ do {
         let outDir = tmpRoot.appendingPathComponent("out", isDirectory: true)
         try FileManager.default.createDirectory(at: srcDir, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
-        try Data(String(repeating: "Quick-zip leak loop test line 0123456789\n", count: 800).utf8)
+        try Data(String(repeating: "QuickZip leak loop test line 0123456789\n", count: 800).utf8)
             .write(to: srcDir.appendingPathComponent("doc.txt"))
         try Data(repeating: 0x5A, count: 64 * 1024)
             .write(to: srcDir.appendingPathComponent("blob.bin"))

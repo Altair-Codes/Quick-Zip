@@ -76,12 +76,12 @@ def main() -> int:
     # Create permanent non-sensitive legacy encoding fixtures
     FIXTURES.mkdir(parents=True, exist_ok=True)
     gbk_name = "财务报表/2026年度汇总.txt"
-    gbk_payload = "Quick-zip GBK 中文测试内容 2026\n".encode("utf-8")
+    gbk_payload = "QuickZip GBK 中文测试内容 2026\n".encode("utf-8")
     gbk_zip = FIXTURES / "legacy_gbk.zip"
     make_legacy_zip(gbk_zip, [(gbk_name.encode("gbk"), gbk_payload)])
 
     sjis_name = "資料/設計メモ.txt"
-    sjis_payload = "Quick-zip Shift-JIS テスト\n".encode("utf-8")
+    sjis_payload = "QuickZip Shift-JIS テスト\n".encode("utf-8")
     sjis_zip = FIXTURES / "legacy_sjis.zip"
     make_legacy_zip(sjis_zip, [(sjis_name.encode("cp932"), sjis_payload)])
 
@@ -97,7 +97,7 @@ def main() -> int:
         (src_tree / "__MACOSX/._ghost").write_bytes(b"macos-meta-ghost")
         (src_tree / ".gitignore").write_text("*.tmp\n", encoding="utf-8")
         (src_tree / "empty.txt").write_bytes(b"")
-        (src_tree / "文档 目录/说明 日本語 🚀.txt").write_text("Hello 便捷 zip! " * 200, encoding="utf-8")
+        (src_tree / "文档 目录/说明 日本語 🚀.txt").write_text("Hello 快捷压缩! " * 200, encoding="utf-8")
         (src_tree / "binary.bin").write_bytes(os.urandom(128 * 1024))
 
         expected_hashes = {
@@ -384,7 +384,7 @@ def main() -> int:
 
         # Single file GZ / XZ / BZ2
         single_src = tmp / "report.log"
-        single_src.write_text("Line 1: Quick-zip single stream test\n" * 1000, encoding="utf-8")
+        single_src.write_text("Line 1: QuickZip single stream test\n" * 1000, encoding="utf-8")
         single_hash = sha256_file(single_src)
         for label, suffix, expect_fmt in [
             ("SINGLE_GZ", ".gz", "gz"),

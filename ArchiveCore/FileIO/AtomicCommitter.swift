@@ -61,7 +61,7 @@ public final class StagingWorkspace {
         self.stagingDirectoryName = dirName
         self.stagingDirectoryURL = destinationDirectoryURL.appendingPathComponent(dirName, isDirectory: true)
 
-        // Write ownership marker with PID so crash recovery only ever cleans Quick-zip's own orphaned staging dirs
+        // Write ownership marker with PID so crash recovery only ever cleans QuickZip's own orphaned staging dirs
         do {
             try writeOwnershipMarker()
         } catch {
@@ -243,7 +243,7 @@ public enum StagingCleaner {
             }
 
             if !forceIgnorePID, let pid = parsePID(from: markerText) {
-                // Skip active Quick-zip process staging directories
+                // Skip active QuickZip process staging directories
                 if pid == getpid() { continue }
                 if kill(pid, 0) == 0 || errno == EPERM {
                     continue

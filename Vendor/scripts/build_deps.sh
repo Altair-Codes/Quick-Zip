@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Quick-zip vendored static dependency builder (xz/liblzma + libarchive)
+# QuickZip vendored static dependency builder (xz/liblzma + libarchive)
 # Produces standalone static libraries with zero Homebrew dynamic library references.
-# Usage: ./Vendor/scripts/build_deps.sh [--arch arm64|x86_64|universal]
+# Usage: ./Vendor/scripts/build_deps.sh [--arch universal|arm64|x86_64]
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -14,7 +14,7 @@ PREBUILT_DIR="$VENDOR_DIR/prebuilt"
 PATCH_DIR="$VENDOR_DIR/patches"
 LOCK_FILE="$VENDOR_DIR/versions.lock.json"
 
-ARCH_MODE="arm64"
+ARCH_MODE="universal"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --arch)
@@ -181,7 +181,7 @@ build_single_arch() {
 
   # Generate THIRD_PARTY_LICENSES.txt from the exact unpacked sources
   {
-    echo "Quick-zip Third-Party Open Source Licenses"
+    echo "QuickZip Third-Party Open Source Licenses"
     echo "=========================================="
     echo ""
     echo "1. libarchive ${LA_VER} (https://www.libarchive.org/)"
@@ -215,6 +215,7 @@ if [[ "$ARCH_MODE" == "universal" ]]; then
   cp -R "$PREBUILT_DIR/arm64/include" "$PREBUILT_DIR/universal/include"
   lipo -create "$PREBUILT_DIR/arm64/lib/liblzma.a" "$PREBUILT_DIR/x86_64/lib/liblzma.a" -output "$PREBUILT_DIR/universal/lib/liblzma.a"
   lipo -create "$PREBUILT_DIR/arm64/lib/libarchive.a" "$PREBUILT_DIR/x86_64/lib/libarchive.a" -output "$PREBUILT_DIR/universal/lib/libarchive.a"
+  rm -rf "$PREBUILT_DIR/arm64" "$PREBUILT_DIR/x86_64"
   echo "[deps:universal] Created fat static archives in $PREBUILT_DIR/universal/lib"
 else
   build_single_arch "$ARCH_MODE"

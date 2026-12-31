@@ -154,7 +154,7 @@ final class P1EngineIntegrationTests: XCTestCase {
         try FileManager.default.createDirectory(at: srcDir, withIntermediateDirectories: true)
 
         let textFile = srcDir.appendingPathComponent("notes.txt")
-        let textData = Data(String(repeating: "Quick-zip compressible text line!\n", count: 1000).utf8)
+        let textData = Data(String(repeating: "QuickZip compressible text line!\n", count: 1000).utf8)
         try textData.write(to: textFile)
 
         let photoFile = srcDir.appendingPathComponent("photo.jpg")
@@ -206,7 +206,7 @@ final class P1EngineIntegrationTests: XCTestCase {
         try Data("ghost".utf8).write(to: macosx.appendingPathComponent("._a"))
         try Data("*.log\n".utf8).write(to: srcDir.appendingPathComponent(".gitignore"))
         try Data().write(to: srcDir.appendingPathComponent("empty.txt"))
-        try Data("hello 便捷 zip".utf8).write(to: srcDir.appendingPathComponent("中文.txt"))
+        try Data("hello 快捷压缩".utf8).write(to: srcDir.appendingPathComponent("中文.txt"))
 
         let outDir = tempDir.appendingPathComponent("out", isDirectory: true)
         try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
@@ -260,7 +260,7 @@ final class P1EngineIntegrationTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: ex.outputURL.appendingPathComponent("proj/empty.txt").path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: ex.outputURL.appendingPathComponent("proj/.DS_Store").path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: ex.outputURL.appendingPathComponent("proj/__MACOSX").path))
-        XCTAssertEqual(try String(contentsOf: ex.outputURL.appendingPathComponent("proj/中文.txt"), encoding: .utf8), "hello 便捷 zip")
+        XCTAssertEqual(try String(contentsOf: ex.outputURL.appendingPathComponent("proj/中文.txt"), encoding: .utf8), "hello 快捷压缩")
     }
 
     func testExtractSelectedDirectoryIncludesAllDescendants() throws {

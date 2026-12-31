@@ -14,7 +14,7 @@
  #include "archive_private.h"
  #include "archive_read_private.h"
 +
-+/* Quick-zip per-task decoder memory budget (default 128 MiB, clamped 1 MiB..1 GiB). */
++/* QuickZip per-task decoder memory budget (default 128 MiB, clamped 1 MiB..1 GiB). */
 +static _Atomic uint64_t quickzip_decoder_memlimit_bytes = (128ULL * 1024ULL * 1024ULL);
 +
 +uint64_t
@@ -85,7 +85,7 @@
  	/* Custom value that is non-zero if this archive contains encrypted entries. */
  	int			 has_encrypted_entries;
 +
-+	/* Quick-zip configurable decoder memory budget in bytes. */
++	/* QuickZip configurable decoder memory budget in bytes. */
 +	uint64_t		 decoder_memlimit;
  };
  

@@ -3,7 +3,11 @@ import Foundation
 import PackageDescription
 
 let packageRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent().path
-let vendorPrebuilt = "\(packageRoot)/Vendor/prebuilt/arm64"
+let universalPrebuilt = "\(packageRoot)/Vendor/prebuilt/universal"
+let arm64Prebuilt = "\(packageRoot)/Vendor/prebuilt/arm64"
+let vendorPrebuilt = FileManager.default.fileExists(atPath: "\(universalPrebuilt)/lib/libarchive.a")
+    ? universalPrebuilt
+    : arm64Prebuilt
 let vendorInclude = "\(vendorPrebuilt)/include"
 let vendorLib = "\(vendorPrebuilt)/lib"
 

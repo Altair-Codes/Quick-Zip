@@ -1,11 +1,12 @@
-# 便捷 zip（Quick-zip）
+# 快捷压缩（QuickZip）
 
 轻量、免费、纯离线的 macOS 原生压缩与解压工具。拖入文件即可创建 ZIP、7z 或 TAR.GZ，打开压缩包即可浏览包内目录与按需安全解压。无账号、无订阅、无广告、无联网请求。
 
-- **中文显示名**：便捷 zip
-- **英文显示名**：`Quick-zip`
+- **产物文件名 / Product Name**：`QuickZip.app`（`CFBundleName = QuickZip`）
+- **中文显示名（`zh-Hans.lproj/InfoPlist.strings`）**：快捷压缩
+- **英文显示名（`en.lproj/InfoPlist.strings`）**：`QuickZip`
 - **Bundle Identifier**：`com.altair.quickzip`
-- **系统要求**：macOS 14.0+（Apple Silicon `arm64` 首发；macOS 26+ 启用原生 Liquid Glass，macOS 14–15 及减少透明度/高对比度自动使用不透明系统语义表面）
+- **系统要求**：macOS 14.0+（Universal 2 通用单包，同时支持 Apple Silicon `arm64` 与 Intel `x86_64`；macOS 26+ 启用原生 Liquid Glass，macOS 14–15 及减少透明度/高对比度自动使用不透明系统语义表面）
 - **随包引擎**：静态编译锁定版 `libarchive 3.8.12` + `xz/liblzma 5.8.5`，仅链接 macOS 系统库（`zlib`、`libbz2`、`libiconv`、`CommonCrypto`），**零 Homebrew 动态库依赖**，可在干净 macOS 离线运行。
 
 ---
@@ -36,29 +37,31 @@
 ## 本地运行与从零构建
 
 ### 1. 直接运行本地测试制品
-若工作区包含已构建的本地测试包，可直接双击或终端启动：
+若工作区包含已构建的本地通用包，可直接双击或终端启动：
 ```bash
-open Release/Quick-zip.app
+open Release/QuickZip.app
 ```
 > 本地测试包采用 Ad-Hoc 临时签名与 App Sandbox；外部公开发布需另行配置 Apple Developer ID、Hardened Runtime 与 Notarization 公证。
 
-### 2. 从零复现随包静态引擎
+### 2. 从零复现随包 Universal 静态引擎
 ```bash
-# 下载校验官方锁定版 xz 5.8.5 与 libarchive 3.8.12，应用补丁并纯静态编译
-./Vendor/scripts/build_deps.sh --arch arm64
-# （候选 Universal 2 双架构：./Vendor/scripts/build_deps.sh --arch universal）
+# 下载校验官方锁定版 xz 5.8.5 与 libarchive 3.8.12，应用补丁并纯静态编译 Universal (arm64 + x86_64)
+./Vendor/scripts/build_deps.sh --arch universal
 ```
 
-### 3. 编译与运行测试
+### 3. 编译、测试与 Universal 通用 DMG 打包
 ```bash
 # SwiftPM 核心测试（含 FileIO 安全边界与 ASan/TSan）
 swift test
 swift test --sanitize=address
 swift test --sanitize=thread
 
-# Xcode 工程 Release 构建与宿主全量测试
-xcodebuild -project Quick-zip.xcodeproj -scheme Quick-zip -configuration Release -derivedDataPath DerivedData build
-xcodebuild -project Quick-zip.xcodeproj -scheme Quick-zip -configuration Debug -derivedDataPath DerivedData test
+# Xcode 工程 Release Universal 构建与宿主全量测试
+xcodebuild -project QuickZip.xcodeproj -scheme QuickZip -configuration Release -derivedDataPath DerivedData build
+xcodebuild -project QuickZip.xcodeproj -scheme QuickZip -configuration Debug -destination 'platform=macOS,arch=arm64' -derivedDataPath DerivedData test
+
+# 一键打包并校验单一 Universal 通用版（输出 Release/QuickZip-<version>-universal.dmg 与 Release/QuickZip.app）
+./scripts/package_macos.sh --keep-app
 
 # 测试完成后清理临时构建缓存
 rm -rf .build DerivedData
@@ -78,6 +81,6 @@ rm -rf .build DerivedData
 
 ## 第三方许可
 
-完整许可文本随包内置于应用「关于便捷 zip → 第三方开源许可」及 [Vendor/THIRD_PARTY_LICENSES.txt](Vendor/THIRD_PARTY_LICENSES.txt)：
+完整许可文本随包内置于应用「关于快捷压缩 → 第三方开源许可」及 [Vendor/THIRD_PARTY_LICENSES.txt](Vendor/THIRD_PARTY_LICENSES.txt)：
 - **libarchive 3.8.12**：BSD-2-Clause License（含可审计最小补丁 `Vendor/patches/01-decoder-memlimit.patch`）
 - **XZ Utils / liblzma 5.8.5**：0BSD / Public Domain

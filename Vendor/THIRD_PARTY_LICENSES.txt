@@ -1,4 +1,4 @@
-Quick-zip Third-Party Open Source Licenses
+QuickZip Third-Party Open Source Licenses
 ==========================================
 
 1. libarchive 3.8.12 (https://www.libarchive.org/)

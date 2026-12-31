@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""P3 Release candidate verification harness against the real signed sandboxed Release/Quick-zip.app."""
+"""P3 Release candidate verification harness against the real signed sandboxed Release/QuickZip.app."""
 
 import json
 import os
@@ -14,8 +14,8 @@ import tempfile
 import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-APP_BUNDLE = ROOT / "Release/Quick-zip.app"
-APP_BIN = APP_BUNDLE / "Contents/MacOS/Quick-zip"
+APP_BUNDLE = ROOT / "Release/QuickZip.app"
+APP_BIN = APP_BUNDLE / "Contents/MacOS/QuickZip"
 SANDBOX_TMP = pathlib.Path.home() / "Library/Containers/com.altair.quickzip/Data/tmp"
 DOCS_DIR = ROOT / "Docs"
 
@@ -57,7 +57,7 @@ def extract_p3_json(stdout_text: str) -> dict:
 
 
 def stage_idle():
-    print("[p3:idle] Launching cold Release Quick-zip.app (30s settle + undisturbed 60s CPU/footprint sampling)...", flush=True)
+    print("[p3:idle] Launching cold Release QuickZip.app (30s settle + undisturbed 60s CPU/footprint sampling)...", flush=True)
     proc = subprocess.Popen([str(APP_BIN)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         time.sleep(30)
@@ -133,7 +133,7 @@ def stage_hitch():
 
 
 def stage_shots(out_dir: pathlib.Path):
-    print(f"[p3:shots] Rendering real Release Quick-zip.app window snapshots into {out_dir}...", flush=True)
+    print(f"[p3:shots] Rendering real Release QuickZip.app window snapshots into {out_dir}...", flush=True)
     out_dir.mkdir(parents=True, exist_ok=True)
     sync_rel = "p3_shots_export"
     sync_abs = SANDBOX_TMP / sync_rel

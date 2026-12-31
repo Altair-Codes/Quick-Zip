@@ -32,7 +32,7 @@
 		E9949787822D4298EB11A2B1 /* TaskStatusCapsuleView.swift */ = {isa = PBXBuildFile; fileRef = 6B0C72FCEC48757E6A483823; };
 		2FE91DBDA974F33E36D9C8E9 /* WindowLifecycleBridge.swift */ = {isa = PBXBuildFile; fileRef = 6BB6C89E39856A420CD187C3; };
 		E68153BB56376C2D0E000384 /* Assets.xcassets */ = {isa = PBXBuildFile; fileRef = 01EFA273E6AD8F7CA9584717; };
-		94ACF9D6D16B7F5C1E117477 /* InfoPlist.xcstrings */ = {isa = PBXBuildFile; fileRef = D72B835250276213EF4BF420; };
+		94ACF9D6D16B7F5C1E117477 /* InfoPlist.strings */ = {isa = PBXBuildFile; fileRef = D72B835250276213EF4BF420; };
 		45C7CA2841214B6CE3D5C904 /* Localizable.xcstrings */ = {isa = PBXBuildFile; fileRef = 378A5AA8143DCA0D0D6742CF; };
 		1E1043315FDB62DF6FFDD6BD /* THIRD_PARTY_LICENSES.txt */ = {isa = PBXBuildFile; fileRef = C08EFB2CB11345D988655850; };
 		CF09C6FE78FC43EC02DD1B76 /* libArchiveCore.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 22155513165CA1961320F4FC; };
@@ -78,7 +78,8 @@
 		6B0C72FCEC48757E6A483823 /* TaskStatusCapsuleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TaskStatusCapsuleView.swift"; path = "QuickZipApp/Views/TaskStatusCapsuleView.swift"; sourceTree = SOURCE_ROOT; };
 		6BB6C89E39856A420CD187C3 /* WindowLifecycleBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "WindowLifecycleBridge.swift"; path = "QuickZipApp/Views/WindowLifecycleBridge.swift"; sourceTree = SOURCE_ROOT; };
 		01EFA273E6AD8F7CA9584717 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = "Assets.xcassets"; path = "QuickZipApp/Resources/Assets.xcassets"; sourceTree = SOURCE_ROOT; };
-		D72B835250276213EF4BF420 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; name = "InfoPlist.xcstrings"; path = "QuickZipApp/Resources/InfoPlist.xcstrings"; sourceTree = SOURCE_ROOT; };
+		D72B835250276213EF4BF421 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "QuickZipApp/Resources/zh-Hans.lproj/InfoPlist.strings"; sourceTree = SOURCE_ROOT; };
+		D72B835250276213EF4BF422 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = "QuickZipApp/Resources/en.lproj/InfoPlist.strings"; sourceTree = SOURCE_ROOT; };
 		378A5AA8143DCA0D0D6742CF /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; name = "Localizable.xcstrings"; path = "QuickZipApp/Resources/Localizable.xcstrings"; sourceTree = SOURCE_ROOT; };
 		C08EFB2CB11345D988655850 /* THIRD_PARTY_LICENSES.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "THIRD_PARTY_LICENSES.txt"; path = "Vendor/THIRD_PARTY_LICENSES.txt"; sourceTree = SOURCE_ROOT; };
 		E5C89A247686E8791C977B39 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = "Info.plist"; path = "QuickZipApp/Resources/Info.plist"; sourceTree = SOURCE_ROOT; };
@@ -88,7 +89,7 @@
 		7102E5AEA6E112CCE0333941 /* FileIOTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "FileIOTests.swift"; path = "QuickZipTests/FileIOTests/FileIOTests.swift"; sourceTree = SOURCE_ROOT; };
 		A57592814FA5F0B8432EFD47 /* QuickZipAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "QuickZipAppTests.swift"; path = "QuickZipTests/QuickZipAppTests/QuickZipAppTests.swift"; sourceTree = SOURCE_ROOT; };
 		22155513165CA1961320F4FC /* libArchiveCore.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libArchiveCore.a; sourceTree = BUILT_PRODUCTS_DIR; };
-		42C8BCCDF62321CE51E3ACB7 /* Quick-zip.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Quick-zip.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		42C8BCCDF62321CE51E3ACB7 /* QuickZip.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = QuickZip.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		F4F695F37EC6204B0FFE9E0B /* QuickZipTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = QuickZipTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		570D630E81EB264292EA5920 /* P3VerificationDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "P3VerificationDriver.swift"; path = "QuickZipApp/App/P3VerificationDriver.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
@@ -126,7 +127,7 @@
 			buildRules = ();
 			dependencies = (267E2602A3DCD9DE83D3496C, );
 			name = QuickZipApp;
-			productName = "Quick-zip";
+			productName = QuickZip;
 			productReference = 42C8BCCDF62321CE51E3ACB7;
 			productType = "com.apple.product-type.application";
 		};
@@ -183,12 +184,24 @@
 		378706C161B266D288215CC9 = {isa = PBXTargetDependency; target = 68C0DC0B86307B5D15994EB7; targetProxy = 83651105AE0A0481AAA0F23F; };
 /* End PBXTargetDependency section */
 
+/* Begin PBXVariantGroup section */
+		D72B835250276213EF4BF420 /* InfoPlist.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				D72B835250276213EF4BF421 /* zh-Hans */,
+				D72B835250276213EF4BF422 /* en */,
+			);
+			name = InfoPlist.strings;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
+
 /* Begin XCBuildConfiguration section */
 		6A7A9C00E9D82F8B527AF6B5 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
-				ARCHS = arm64;
+				ARCHS = "$(ARCHS_STANDARD)";
 				CLANG_ENABLE_MODULES = YES;
 				CLANG_ENABLE_OBJC_ARC = YES;
 				CODE_SIGN_IDENTITY = "-";
@@ -201,7 +214,7 @@
 				SDKROOT = macosx;
 				SWIFT_STRICT_CONCURRENCY = complete;
 				SWIFT_VERSION = 6.0;
-				VENDOR_ARCH = arm64;
+				VENDOR_ARCH = universal;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_TESTABILITY = YES;
 				GCC_OPTIMIZATION_LEVEL = 0;
@@ -213,7 +226,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
-				ARCHS = arm64;
+				ARCHS = "arm64 x86_64";
 				CLANG_ENABLE_MODULES = YES;
 				CLANG_ENABLE_OBJC_ARC = YES;
 				CODE_SIGN_IDENTITY = "-";
@@ -222,11 +235,11 @@
 				DEVELOPMENT_TEAM = "";
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				ONLY_ACTIVE_ARCH = YES;
+				ONLY_ACTIVE_ARCH = NO;
 				SDKROOT = macosx;
 				SWIFT_STRICT_CONCURRENCY = complete;
 				SWIFT_VERSION = 6.0;
-				VENDOR_ARCH = arm64;
+				VENDOR_ARCH = universal;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				GCC_OPTIMIZATION_LEVEL = s;
 				SWIFT_COMPILATION_MODE = wholemodule;
@@ -277,7 +290,7 @@
 				OTHER_LDFLAGS = ("-larchive", "-llzma", "-lz", "-lbz2", "-liconv");
 				PRODUCT_BUNDLE_IDENTIFIER = com.altair.quickzip;
 				PRODUCT_MODULE_NAME = QuickZipApp;
-				PRODUCT_NAME = "Quick-zip";
+				PRODUCT_NAME = QuickZip;
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
 				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/ArchiveCore/CLibArchive/include";
 			};
@@ -300,7 +313,7 @@
 				OTHER_LDFLAGS = ("-larchive", "-llzma", "-lz", "-lbz2", "-liconv");
 				PRODUCT_BUNDLE_IDENTIFIER = com.altair.quickzip;
 				PRODUCT_MODULE_NAME = QuickZipApp;
-				PRODUCT_NAME = "Quick-zip";
+				PRODUCT_NAME = QuickZip;
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
 				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/ArchiveCore/CLibArchive/include";
 				ENABLE_TESTABILITY = NO;
@@ -319,7 +332,7 @@
 				PRODUCT_MODULE_NAME = QuickZipTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/ArchiveCore/CLibArchive/include";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Quick-zip.app/Contents/MacOS/Quick-zip";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/QuickZip.app/Contents/MacOS/QuickZip";
 			};
 			name = Debug;
 		};
@@ -335,7 +348,7 @@
 				PRODUCT_MODULE_NAME = QuickZipTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/ArchiveCore/CLibArchive/include";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Quick-zip.app/Contents/MacOS/Quick-zip";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/QuickZip.app/Contents/MacOS/QuickZip";
 			};
 			name = Release;
 		};
