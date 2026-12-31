@@ -19,15 +19,21 @@ permissions:
 jobs:
   build-and-package:
     name: Build, Test & Package (macOS)
-    runs-on: macos-26
+    runs-on: macos-15
     outputs:
       version: ${{ steps.meta.outputs.version }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Show runner and Xcode toolchain info
+      - name: Select Xcode 26 toolchain and show runner info
         run: |
+          set -euo pipefail
+          XCODE_26="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [[ -n "$XCODE_26" ]]; then
+            echo "Selecting ${XCODE_26}..."
+            sudo xcode-select -s "${XCODE_26}/Contents/Developer"
+          fi
           sw_vers
           xcodebuild -version
           swift --version
@@ -57,7 +63,7 @@ jobs:
           path: |
             Vendor/prebuilt
             Vendor/src-cache
-          key: vendor-macos26-sdk${{ steps.meta.outputs.sdk_ver }}-universal-${{ hashFiles('Vendor/versions.lock.json', 'Vendor/patches/**', 'Vendor/scripts/build_deps.sh') }}
+          key: vendor-macos-sdk${{ steps.meta.outputs.sdk_ver }}-universal-${{ hashFiles('Vendor/versions.lock.json', 'Vendor/patches/**', 'Vendor/scripts/build_deps.sh') }}
 
       - name: Build vendored static libarchive & liblzma (universal)
         if: steps.vendor-cache.outputs.cache-hit != 'true'
