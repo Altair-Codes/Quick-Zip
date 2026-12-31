@@ -136,6 +136,22 @@ public enum ArchiveEncryptionKind: String, Sendable, Codable {
     case unknown
 }
 
+public enum ArchiveWriteEncryption: String, Sendable, CaseIterable, Codable {
+    case none
+    case aes256
+    case zipCrypto
+}
+
+public enum ExtractOutputMode: String, Sendable, CaseIterable, Codable {
+    /// Always creates `<archiveStem>/` (auto-numbered on conflict) and extracts inside it.
+    case intoSubfolder
+    /// Avoids double nesting: if archive has a single top-level folder (or single file), commits it directly
+    /// into `destinationDirectory`; otherwise wraps multiple loose root items into `<archiveStem>/`.
+    case smartIntoDestination
+    /// Extracts top-level items directly into `destinationDirectory` (auto-numbered on conflict, never overwriting).
+    case directIntoDestination
+}
+
 public struct ArchiveInspection: Sendable, Codable {
     public let format: ArchiveFormat
     public let encryption: ArchiveEncryptionKind
@@ -144,6 +160,8 @@ public struct ArchiveInspection: Sendable, Codable {
     public let hasEncryptedHeaders: Bool
     public let hasLegacyNonUTF8Names: Bool
     public let isZip64: Bool
+    public let isSplitArchive: Bool
+    public let splitPartCount: Int
     public let rawFormatName: String
     public let rawFilterName: String
     public let suggestedSingleFileName: String?
@@ -170,6 +188,8 @@ public struct ArchiveInspection: Sendable, Codable {
         hasEncryptedHeaders: Bool,
         hasLegacyNonUTF8Names: Bool,
         isZip64: Bool,
+        isSplitArchive: Bool = false,
+        splitPartCount: Int = 1,
         rawFormatName: String,
         rawFilterName: String,
         suggestedSingleFileName: String?
@@ -181,6 +201,8 @@ public struct ArchiveInspection: Sendable, Codable {
         self.hasEncryptedHeaders = hasEncryptedHeaders
         self.hasLegacyNonUTF8Names = hasLegacyNonUTF8Names
         self.isZip64 = isZip64
+        self.isSplitArchive = isSplitArchive
+        self.splitPartCount = splitPartCount
         self.rawFormatName = rawFormatName
         self.rawFilterName = rawFilterName
         self.suggestedSingleFileName = suggestedSingleFileName
@@ -239,6 +261,7 @@ public struct ExtractRequest: Sendable {
     public let selectedEntryIDs: Set<UInt64>?
     public let encoding: FilenameEncoding
     public let password: String?
+    public let outputMode: ExtractOutputMode
     public let budget: ResourceBudget
 
     public init(
@@ -248,6 +271,7 @@ public struct ExtractRequest: Sendable {
         selectedEntryIDs: Set<UInt64>? = nil,
         encoding: FilenameEncoding = .auto,
         password: String? = nil,
+        outputMode: ExtractOutputMode = .intoSubfolder,
         budget: ResourceBudget = .default
     ) {
         self.taskID = taskID
@@ -256,12 +280,14 @@ public struct ExtractRequest: Sendable {
         self.selectedEntryIDs = selectedEntryIDs
         self.encoding = encoding
         self.password = password
+        self.outputMode = outputMode
         self.budget = budget
     }
 }
 
 public struct ExtractResult: Sendable, Equatable {
     public let outputURL: URL
+    public let outputURLs: [URL]
     public let extractedFiles: Int
     public let extractedDirectories: Int
     public let totalBytesWritten: UInt64
@@ -269,12 +295,14 @@ public struct ExtractResult: Sendable, Equatable {
 
     public init(
         outputURL: URL,
+        outputURLs: [URL]? = nil,
         extractedFiles: Int,
         extractedDirectories: Int,
         totalBytesWritten: UInt64,
         warnings: [ArchiveWarning] = []
     ) {
         self.outputURL = outputURL
+        self.outputURLs = outputURLs ?? [outputURL]
         self.extractedFiles = extractedFiles
         self.extractedDirectories = extractedDirectories
         self.totalBytesWritten = totalBytesWritten
@@ -290,6 +318,9 @@ public struct CreateRequest: Sendable {
     public let format: WritableArchiveFormat
     public let level: CompressionLevel
     public let ignoreMacOSMetadata: Bool
+    public let password: String?
+    public let encryption: ArchiveWriteEncryption
+    public let splitVolumeSizeBytes: UInt64?
     public let budget: ResourceBudget
 
     public init(
@@ -300,6 +331,9 @@ public struct CreateRequest: Sendable {
         format: WritableArchiveFormat = .zip,
         level: CompressionLevel = .standard,
         ignoreMacOSMetadata: Bool = true,
+        password: String? = nil,
+        encryption: ArchiveWriteEncryption = .none,
+        splitVolumeSizeBytes: UInt64? = nil,
         budget: ResourceBudget = .default
     ) {
         self.taskID = taskID
@@ -309,12 +343,16 @@ public struct CreateRequest: Sendable {
         self.format = format
         self.level = level
         self.ignoreMacOSMetadata = ignoreMacOSMetadata
+        self.password = password
+        self.encryption = encryption
+        self.splitVolumeSizeBytes = splitVolumeSizeBytes
         self.budget = budget
     }
 }
 
 public struct CreateResult: Sendable, Equatable {
     public let outputURL: URL
+    public let splitPartURLs: [URL]
     public let archivedFiles: Int
     public let archivedDirectories: Int
     public let inputBytesRead: UInt64
@@ -323,6 +361,7 @@ public struct CreateResult: Sendable, Equatable {
 
     public init(
         outputURL: URL,
+        splitPartURLs: [URL] = [],
         archivedFiles: Int,
         archivedDirectories: Int,
         inputBytesRead: UInt64,
@@ -330,6 +369,7 @@ public struct CreateResult: Sendable, Equatable {
         warnings: [ArchiveWarning] = []
     ) {
         self.outputURL = outputURL
+        self.splitPartURLs = splitPartURLs.isEmpty ? [outputURL] : splitPartURLs
         self.archivedFiles = archivedFiles
         self.archivedDirectories = archivedDirectories
         self.inputBytesRead = inputBytesRead

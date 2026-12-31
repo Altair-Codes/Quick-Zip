@@ -19,6 +19,11 @@ struct NewArchiveSheet: View {
     @State private var confirmedDestinationURL: URL?
     @State private var suggestedUnconfirmedDirectory: URL?
     @State private var ignoreMacOSMetadata: Bool = true
+    @State private var enablePassword: Bool = false
+    @State private var encryptionKind: ArchiveWriteEncryption = .aes256
+    @State private var passwordText: String = ""
+    @State private var splitPreset: SplitSizePreset = .none
+    @State private var customSplitMB: Int = 100
     @State private var isListDropTargeted: Bool = false
 
     @FocusState private var isNameFieldFocused: Bool
@@ -228,7 +233,57 @@ struct NewArchiveSheet: View {
                 }
             }
 
-            // 6. Ignore macOS metadata checkbox
+            // 6. Password encryption (ZIP) & Split volume size
+            HStack(alignment: .center, spacing: 12) {
+                Text("密码加密")
+                    .frame(width: labelColumnWidth, alignment: .trailing)
+
+                HStack(spacing: 10) {
+                    Toggle("启用密码（ZIP）", isOn: $enablePassword)
+                        .toggleStyle(.checkbox)
+                        .disabled(format != .zip)
+
+                    if format == .zip && enablePassword {
+                        SecureField("输入加密密码", text: $passwordText)
+                            .textFieldStyle(.roundedBorder)
+
+                        Picker("", selection: $encryptionKind) {
+                            Text("AES-256").tag(ArchiveWriteEncryption.aes256)
+                            Text("ZipCrypto").tag(ArchiveWriteEncryption.zipCrypto)
+                        }
+                        .labelsHidden()
+                        .frame(width: 104)
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+
+            HStack(alignment: .center, spacing: 12) {
+                Text("分卷大小")
+                    .frame(width: labelColumnWidth, alignment: .trailing)
+
+                HStack(spacing: 8) {
+                    Picker("", selection: $splitPreset) {
+                        ForEach(SplitSizePreset.allCases, id: \.self) { preset in
+                            Text(preset.displayTitle).tag(preset)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(width: 150)
+
+                    if splitPreset == .custom {
+                        TextField("MB", value: $customSplitMB, format: .number)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 72)
+                            .monospacedDigit()
+                        Text("MB")
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+
+            // 7. Ignore macOS metadata checkbox
             Toggle(L10n.text("new_sheet.ignore_macos_meta"), isOn: $ignoreMacOSMetadata)
                 .toggleStyle(.checkbox)
 
@@ -306,6 +361,9 @@ struct NewArchiveSheet: View {
         if !duplicateBaseNameKeys.isEmpty {
             return L10n.text("new_sheet.validation.duplicate_names")
         }
+        if format == .zip && enablePassword && passwordText.isEmpty {
+            return "已启用密码保护，请输入加密密码"
+        }
         if confirmedDestinationURL == nil {
             if suggestedUnconfirmedDirectory != nil {
                 return L10n.text("new_sheet.needs_confirm")
@@ -320,6 +378,19 @@ struct NewArchiveSheet: View {
     }
 
     private func initializeFromInputs() {
+        let settings = QuickZipSettingsStore.shared
+        format = settings.defaultFormat
+        compressionLevel = settings.defaultCompressionLevel
+        ignoreMacOSMetadata = settings.preferences.defaultIgnoreMacOSMetadata
+        enablePassword = settings.preferences.defaultEnablePassword
+        encryptionKind = settings.defaultEncryption
+        splitPreset = settings.preferences.defaultSplitPreset
+        customSplitMB = settings.preferences.customSplitSizeMB
+        if enablePassword && settings.hasSavedKeychainPassword,
+           let saved = KeychainPasswordStore.loadPassword() {
+            passwordText = saved
+        }
+
         inputURLs = deduplicatedURLs(initialInputs)
         updateSuggestedNameIfNeeded()
 
@@ -412,6 +483,9 @@ struct NewArchiveSheet: View {
 
     private func submitCreate() {
         guard validationReason == nil, let destination = confirmedDestinationURL else { return }
+        let pwd = (format == .zip && enablePassword && !passwordText.isEmpty) ? passwordText : nil
+        let enc: ArchiveWriteEncryption = pwd != nil ? encryptionKind : .none
+        let splitBytes = splitPreset.byteLimit(customMB: customSplitMB)
         let started = coordinator.startCreate(
             ownerWindowID: windowID,
             inputURLs: inputURLs,
@@ -419,7 +493,10 @@ struct NewArchiveSheet: View {
             baseName: baseName,
             format: format,
             level: compressionLevel,
-            ignoreMacOSMetadata: ignoreMacOSMetadata
+            ignoreMacOSMetadata: ignoreMacOSMetadata,
+            password: pwd,
+            encryption: enc,
+            splitVolumeSizeBytes: splitBytes
         )
         if started {
             dismiss()

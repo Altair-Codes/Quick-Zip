@@ -2,7 +2,8 @@
 set -euo pipefail
 
 # QuickZip macOS Universal Release Packager (arm64 + x86_64)
-# Builds Release QuickZip.app as a single Universal binary, signs with App Sandbox entitlements,
+# Builds Release QuickZip.app + embedded QuickZipFinder.appex as a single Universal binary,
+# signs sandboxed Finder extension + unsandboxed host app,
 # verifies bundle identity / bilingual InfoPlist.strings / signature / entitlements /
 # zero Homebrew dylib linkage / recursive Mach-O dual-architecture (`lipo -archs`),
 # creates a verified UDZO DMG (`QuickZip-<version>-universal.dmg`), and cleans temporary build dirs.
@@ -62,6 +63,7 @@ done
 
 INFO_PLIST="$ROOT_DIR/QuickZipApp/Resources/Info.plist"
 ENTITLEMENTS="$ROOT_DIR/QuickZipApp/Resources/QuickZip.entitlements"
+FINDER_ENTITLEMENTS="$ROOT_DIR/QuickZipFinder/QuickZipFinder.entitlements"
 VERSION="${VERSION_OVERRIDE:-$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$INFO_PLIST")}"
 
 WORK_TMP="$(mktemp -d "${TMPDIR:-/tmp}/quickzip-package-universal.XXXXXX")"
@@ -103,23 +105,39 @@ if [[ ! -d "$APP_PATH" ]]; then
 fi
 
 APP_PLIST="$APP_PATH/Contents/Info.plist"
+FINDER_APPEX="$APP_PATH/Contents/PlugIns/QuickZipFinder.appex"
+if [[ ! -d "$FINDER_APPEX" ]]; then
+  echo "ERROR: Embedded QuickZipFinder.appex not found at $FINDER_APPEX" >&2
+  exit 1
+fi
+FINDER_PLIST="$FINDER_APPEX/Contents/Info.plist"
+
 if [[ -n "$VERSION_OVERRIDE" ]]; then
   /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION_OVERRIDE" "$APP_PLIST"
+  /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION_OVERRIDE" "$FINDER_PLIST"
 fi
 if [[ -n "$BUILD_NUMBER_OVERRIDE" ]]; then
   /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER_OVERRIDE" "$APP_PLIST"
+  /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER_OVERRIDE" "$FINDER_PLIST"
 fi
 
-echo "[package] Cleaning extended attributes and signing with App Sandbox entitlements..."
+echo "[package] Cleaning extended attributes and signing nested Finder extension + host app..."
 xattr -cr "$APP_PATH"
-codesign --force --deep --sign - --entitlements "$ENTITLEMENTS" "$APP_PATH"
+codesign --force --sign - --entitlements "$FINDER_ENTITLEMENTS" "$FINDER_APPEX"
+codesign --force --sign - --entitlements "$ENTITLEMENTS" "$APP_PATH"
 
 echo "[package] Verifying code signature, entitlements, bundle metadata, and bilingual display names..."
 codesign --verify --deep --strict --verbose=2 "$APP_PATH"
 
-ENT_DUMP="$(codesign -d --entitlements - --xml "$APP_PATH" 2>&1)"
-if ! grep -q "com.apple.security.app-sandbox" <<<"$ENT_DUMP"; then
-  echo "ERROR: App Sandbox entitlement missing after codesign!" >&2
+FINDER_ENT_DUMP="$(codesign -d --entitlements - --xml "$FINDER_APPEX" 2>&1)"
+if ! grep -q "com.apple.security.app-sandbox" <<<"$FINDER_ENT_DUMP"; then
+  echo "ERROR: Finder extension App Sandbox entitlement missing after codesign!" >&2
+  exit 1
+fi
+
+FINDER_BUNDLE_ID="$(plutil -extract CFBundleIdentifier raw "$FINDER_PLIST")"
+if [[ "$FINDER_BUNDLE_ID" != "com.altair.quickzip.finder" ]]; then
+  echo "ERROR: Unexpected Finder extension CFBundleIdentifier: $FINDER_BUNDLE_ID" >&2
   exit 1
 fi
 
@@ -151,7 +169,16 @@ if [[ "$ZH_DISPLAY" != "快捷压缩" || "$EN_DISPLAY" != "QuickZip" ]]; then
   echo "ERROR: Unexpected localized display names (zh-Hans='$ZH_DISPLAY', en='$EN_DISPLAY')" >&2
   exit 1
 fi
-echo "[package] Bundle metadata OK: id=${BUNDLE_ID}, name=${BUNDLE_NAME}, zh-Hans=${ZH_DISPLAY}, en=${EN_DISPLAY}"
+for ext_strings in \
+  "$FINDER_APPEX/Contents/Resources/zh-Hans.lproj/InfoPlist.strings" \
+  "$FINDER_APPEX/Contents/Resources/en.lproj/InfoPlist.strings"; do
+  if [[ ! -f "$ext_strings" ]]; then
+    echo "ERROR: Missing Finder extension localization file: $ext_strings" >&2
+    exit 1
+  fi
+  plutil -lint "$ext_strings" >/dev/null
+done
+echo "[package] Bundle metadata OK: id=${BUNDLE_ID}, finder=${FINDER_BUNDLE_ID}, name=${BUNDLE_NAME}, zh-Hans=${ZH_DISPLAY}, en=${EN_DISPLAY}"
 
 echo "[package] Recursively verifying Mach-O architectures (x86_64 + arm64) and dynamic libraries..."
 MACHO_COUNT=0
@@ -173,8 +200,8 @@ while IFS= read -r -d '' candidate; do
   fi
 done < <(find "$APP_PATH" -type f -print0)
 
-if [[ "$MACHO_COUNT" -eq 0 ]]; then
-  echo "ERROR: No Mach-O binaries found inside $APP_PATH!" >&2
+if [[ "$MACHO_COUNT" -lt 2 ]]; then
+  echo "ERROR: Expected at least 2 Mach-O binaries (host + QuickZipFinder.appex), found ${MACHO_COUNT}!" >&2
   exit 1
 fi
 echo "[package] Verified ${MACHO_COUNT} Mach-O binary file(s): all Universal (x86_64 + arm64) with zero Homebrew dylib refs."
@@ -203,8 +230,8 @@ hdiutil verify "$DMG_PATH"
 
 hdiutil attach "$DMG_PATH" -nobrowse -readonly -mountpoint "$MNT_DIR" >/dev/null
 codesign --verify --deep --strict --verbose=2 "$MNT_DIR/QuickZip.app"
-if ! codesign -d --entitlements - --xml "$MNT_DIR/QuickZip.app" 2>&1 | grep -q "com.apple.security.app-sandbox"; then
-  echo "ERROR: Mounted DMG app missing App Sandbox entitlement!" >&2
+if ! codesign -d --entitlements - --xml "$MNT_DIR/QuickZip.app/Contents/PlugIns/QuickZipFinder.appex" 2>&1 | grep -q "com.apple.security.app-sandbox"; then
+  echo "ERROR: Mounted DMG Finder extension missing App Sandbox entitlement!" >&2
   exit 1
 fi
 hdiutil detach "$MNT_DIR" -force >/dev/null

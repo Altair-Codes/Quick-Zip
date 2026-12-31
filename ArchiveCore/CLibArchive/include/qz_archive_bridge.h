@@ -45,6 +45,12 @@ typedef enum {
 } qz_write_format_t;
 
 typedef enum {
+    QZ_WRITE_ENCRYPTION_NONE = 0,
+    QZ_WRITE_ENCRYPTION_ZIPCRYPTO = 1,
+    QZ_WRITE_ENCRYPTION_AES256 = 2
+} qz_write_encryption_t;
+
+typedef enum {
     QZ_STATUS_OK = 0,
     QZ_STATUS_EOF = 1,
     QZ_STATUS_ERR_OPEN = -1,
@@ -153,6 +159,8 @@ qz_status_t qz_writer_open(
     qz_write_format_t format,
     int compression_level,   /* 0..9 */
     bool zip_store_only,     /* For ZIP: use store instead of deflate for current archive if true */
+    const char *passphrase,  /* NULL or empty for unencrypted; ZIP supports ZipCrypto / AES-256 */
+    qz_write_encryption_t encryption,
     size_t block_size,
     qz_writer_t **out_writer,
     char *err_buf,

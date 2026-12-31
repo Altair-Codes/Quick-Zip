@@ -44,37 +44,39 @@ struct BottomStatusBarView: View {
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        VStack(spacing: 0) {
-            Divider()
-            HStack(spacing: 12) {
-                leftStatusSummary
-                Spacer(minLength: 8)
-                if let capsuleState {
-                    TaskStatusCapsuleView(
-                        state: capsuleState,
-                        reduceTransparency: reduceTransparency,
-                        highContrast: contrast == .increased,
-                        reduceMotion: reduceMotion,
-                        onCancel: onCancelTask,
-                        onDismiss: onDismissCapsule
-                    )
-                    .transition(capsuleTransition)
-                } else if isOtherWindowBusy {
-                    Label(L10n.text("status.other_window_busy"), systemImage: "hourglass")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
+        if hasOpenArchive || capsuleState != nil || isOtherWindowBusy {
+            VStack(spacing: 0) {
+                Divider()
+                HStack(spacing: 12) {
+                    leftStatusSummary
+                    Spacer(minLength: 8)
+                    if let capsuleState {
+                        TaskStatusCapsuleView(
+                            state: capsuleState,
+                            reduceTransparency: reduceTransparency,
+                            highContrast: contrast == .increased,
+                            reduceMotion: reduceMotion,
+                            onCancel: onCancelTask,
+                            onDismiss: onDismissCapsule
+                        )
+                        .transition(capsuleTransition)
+                    } else if isOtherWindowBusy {
+                        Label(L10n.text("status.other_window_busy"), systemImage: "hourglass")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                    }
                 }
+                .padding(.leading, 20)
+                .padding(.trailing, 14)
+                .frame(height: 48)
+                .background(Color(nsColor: .textBackgroundColor))
+                .animation(
+                    reduceMotion ? nil : (capsuleState != nil
+                        ? .spring(duration: 0.22, bounce: 0.08)
+                        : .easeOut(duration: 0.14)),
+                    value: capsuleState?.id
+                )
             }
-            .padding(.leading, 20)
-            .padding(.trailing, 14)
-            .frame(height: 48)
-            .background(Color(nsColor: .textBackgroundColor))
-            .animation(
-                reduceMotion ? nil : (capsuleState != nil
-                    ? .spring(duration: 0.22, bounce: 0.08)
-                    : .easeOut(duration: 0.14)),
-                value: capsuleState?.id
-            )
         }
     }
 
@@ -197,6 +199,13 @@ struct TaskStatusCapsuleView: View {
                 Text(state.kind == .extract ? L10n.text("task.succeeded.extract") : L10n.text("task.succeeded.create"))
                     .font(.system(size: 12, weight: .medium))
                     .lineLimit(1)
+
+                if let summary = state.compressionSummaryText {
+                    Text(summary)
+                        .font(.system(size: 11.5).monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
 
                 if let url = state.outputURL {
                     Button(L10n.text("common.reveal_in_finder")) {

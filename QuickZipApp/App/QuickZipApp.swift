@@ -2,23 +2,27 @@ import AppKit
 import ArchiveCore
 import SwiftUI
 
-/// Bridges Finder "Open With" and Dock drag-and-drop into SwiftUI window models without duplicating opens.
+/// Bridges Finder "Open With", Dock drag-and-drop, and QuickZipActionRouter UI intents into SwiftUI windows.
 @MainActor
 final class AppIncomingFileRouter {
     static let shared = AppIncomingFileRouter()
 
     private var activeModels: [UUID: ArchiveWindowModel] = [:]
-    private var pendingURLs: [URL] = []
+    private var pendingBrowseURLs: [URL] = []
     var openNewWindowAction: (() -> Void)?
+
+    var primaryModel: ArchiveWindowModel? {
+        activeModels.values.first
+    }
 
     private init() {}
 
     func register(_ model: ArchiveWindowModel) {
         activeModels[model.windowID] = model
-        if !pendingURLs.isEmpty {
-            let queued = pendingURLs
-            pendingURLs.removeAll()
-            model.handleIncomingURLs(queued)
+        if !pendingBrowseURLs.isEmpty {
+            let queued = pendingBrowseURLs
+            pendingBrowseURLs.removeAll()
+            routeFiles(queued, into: model)
         }
     }
 
@@ -28,41 +32,217 @@ final class AppIncomingFileRouter {
 
     func routeExternalOpen(urls: [URL]) {
         guard !urls.isEmpty else { return }
-        // Prefer an idle empty window first
-        if let emptyModel = activeModels.values.first(where: { !$0.hasOpenArchive && !$0.isLoadingArchive && $0.activeSheet == nil }) {
-            emptyModel.handleIncomingURLs(urls)
+        if let model = activeModels.values.first {
+            routeFiles(urls, into: model)
+            MainWindowPresenter.shared.show(section: QuickZipSettingsStore.shared.selectedSection)
+            return
+        }
+        pendingBrowseURLs.append(contentsOf: urls)
+        openNewWindowAction?()
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func openArchiveInPrimaryWindow(_ url: URL) {
+        QuickZipSettingsStore.shared.selectedSection = .browser
+        if let model = activeModels.values.first {
+            model.openArchive(at: url)
+            MainWindowPresenter.shared.show(section: .browser)
+            return
+        }
+        pendingBrowseURLs.append(url)
+        openNewWindowAction?()
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private func routeFiles(_ urls: [URL], into model: ArchiveWindowModel) {
+        if urls.count == 1, QuickZipConstants.isArchiveURL(urls[0]) {
+            QuickZipSettingsStore.shared.selectedSection = .browser
+            model.openArchive(at: urls[0])
+        } else {
+            QuickZipSettingsStore.shared.pendingCompressInputs = urls
+            QuickZipSettingsStore.shared.selectedSection = .compress
+        }
+    }
+}
+
+/// Manages the primary QuickZip workbench window directly via AppKit so:
+/// 1. Silent `quickzip://` or login-item background launches NEVER flash or create a window.
+/// 2. Foreground intents (`browseArchive`, `compressCustom`, `openSettings`, Menu Bar button, Finder Open With)
+///    present the window deterministically on cold start with zero SwiftUI scene race conditions.
+/// 3. Closing the window releases the view hierarchy to keep idle Menu Bar memory minimal.
+@MainActor
+final class MainWindowPresenter: NSObject, NSWindowDelegate {
+    static let shared = MainWindowPresenter()
+
+    private var window: NSWindow?
+
+    private override init() {
+        super.init()
+    }
+
+    func show(section: MainNavSection? = nil) {
+        if let section {
+            QuickZipSettingsStore.shared.selectedSection = section
+        }
+
+        if let existing = window {
+            if existing.isMiniaturized {
+                existing.deminiaturize(nil)
+            }
+            existing.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             return
         }
-        // Otherwise queue and open a fresh window
-        pendingURLs.append(contentsOf: urls)
-        if let openWindow = openNewWindowAction {
-            openWindow()
-        } else if let anyModel = activeModels.values.first {
-            let queued = pendingURLs
-            pendingURLs.removeAll()
-            anyModel.handleIncomingURLs(queued)
+
+        let hosting = NSHostingController(rootView: MainWindowHostView().frame(minWidth: 880, minHeight: 580))
+        let win = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 980, height: 660),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        win.title = "快捷压缩 · QuickZip"
+        win.minSize = NSSize(width: 880, height: 580)
+        win.contentViewController = hosting
+        win.isReleasedWhenClosed = false
+        win.delegate = self
+        if !win.setFrameAutosaveName("QuickZipMainWindow") {
+            win.center()
+        } else if win.frame.width < 880 || win.frame.height < 580 {
+            win.setContentSize(NSSize(width: 980, height: 660))
+            win.center()
         }
+
+        self.window = win
+        win.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        guard let closing = notification.object as? NSWindow, closing === window else { return }
+        closing.contentViewController = nil
+        window = nil
     }
 }
 
 final class QuickZipAppDelegate: NSObject, NSApplicationDelegate {
+    let serviceProvider = QuickZipSystemServiceProvider()
+    private var launchedViaExternalEvent = false
+    private var launchedAsLoginItem = false
+    private var finishedLaunching = false
+    private var pendingURLs: [URL] = []
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        if let appleEvent = NSAppleEventManager.shared().currentAppleEvent {
+            // kAEGetURL ('GURL') or kAEOpenDocuments ('odoc')
+            if appleEvent.eventID == 0x4755524c || appleEvent.eventID == 0x6f646f63 {
+                launchedViaExternalEvent = true
+            }
+            // Detect macOS login-item silent startup ('oapp' + keyAEPropData == 'litm')
+            if appleEvent.eventID == 0x6f617070,
+               let propData = appleEvent.paramDescriptor(forKeyword: 0x70726474), // keyAEPropData
+               propData.enumCodeValue == 0x6c69746d { // keyAELaunchedAsLogInItem
+                launchedAsLoginItem = true
+            }
+        }
+        if ProcessInfo.processInfo.arguments.contains("--background") {
+            launchedAsLoginItem = true
+        }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // Defer orphaned staging cleanup slightly so cold launch remains instantaneous
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+        let settings = QuickZipSettingsStore.shared
+        if !settings.preferences.showInDock && !P3VerificationDriver.isEnabled {
+            NSApp.setActivationPolicy(.accessory)
+        }
+        NSApp.servicesProvider = serviceProvider
+        NSUpdateDynamicServices()
+
+        Task { @MainActor in
+            wireGlobalRouters()
+            QuickZipActionRouter.shared.startListening()
+            finishedLaunching = true
+
+            if !pendingURLs.isEmpty {
+                let urls = pendingURLs
+                pendingURLs.removeAll()
+                processIncomingURLs(urls)
+            } else if P3VerificationDriver.isEnabled || (!launchedViaExternalEvent && !launchedAsLoginItem) {
+                MainWindowPresenter.shared.show(section: .browser)
+            }
+        }
+
+        // Deferred orphaned staging cleanup so cold launch stays instant
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
             SecurityScopedBookmarkStore.shared.cleanupOrphanedStagingOnStartup()
         }
     }
 
-    func application(_ application: NSApplication, open urls: [URL]) {
-        Task { @MainActor in
+    @MainActor
+    private func wireGlobalRouters() {
+        AppIncomingFileRouter.shared.openNewWindowAction = {
+            MainWindowPresenter.shared.show()
+        }
+
+        let router = QuickZipActionRouter.shared
+        router.onPresentMainWindow = { section in
+            MainWindowPresenter.shared.show(section: section)
+        }
+        router.onOpenArchiveInBrowser = { url in
+            AppIncomingFileRouter.shared.openArchiveInPrimaryWindow(url)
+        }
+        router.onStartCustomCompress = { urls in
+            QuickZipSettingsStore.shared.pendingCompressInputs = urls
+            MainWindowPresenter.shared.show(section: .compress)
+        }
+
+        serviceProvider.onReceiveURLs = { urls in
             AppIncomingFileRouter.shared.routeExternalOpen(urls: urls)
         }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        Task { @MainActor in
+            MainWindowPresenter.shared.show()
+        }
+        return true
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        Task { @MainActor in
+            QuickZipSettingsStore.shared.refreshIntegrationStatus()
+        }
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        Task { @MainActor in
+            if !finishedLaunching {
+                pendingURLs.append(contentsOf: urls)
+                return
+            }
+            processIncomingURLs(urls)
+        }
+    }
+
+    @MainActor
+    private func processIncomingURLs(_ urls: [URL]) {
+        var fileURLs: [URL] = []
+
+        for url in urls {
+            if url.scheme?.lowercased() == QuickZipConstants.urlScheme {
+                _ = QuickZipActionRouter.shared.handleIncomingURL(url)
+            } else if url.isFileURL {
+                fileURLs.append(url)
+            }
+        }
+
+        if !fileURLs.isEmpty {
+            AppIncomingFileRouter.shared.routeExternalOpen(urls: fileURLs)
+        }
     }
 }
 
@@ -80,62 +260,103 @@ extension FocusedValues {
 @main
 struct QuickZipApp: App {
     @NSApplicationDelegateAdaptor(QuickZipAppDelegate.self) private var appDelegate
-    @FocusedValue(\.archiveWindowModel) private var focusedModel
-    @Environment(\.openWindow) private var openWindow
+
+    @State private var settings = QuickZipSettingsStore.shared
+    @State private var coordinator = GlobalArchiveTaskCoordinator.shared
 
     var body: some Scene {
-        WindowGroup(id: "main") {
-            MainWindowHostView()
-                .onAppear {
-                    AppIncomingFileRouter.shared.openNewWindowAction = {
-                        openWindow(id: "main")
-                    }
+        MenuBarExtra(
+            "快捷压缩",
+            systemImage: coordinator.isEngineBusy ? "archivebox.fill" : "archivebox",
+            isInserted: Binding(
+                get: { settings.preferences.showMenuBarIcon },
+                set: { newValue in
+                    guard newValue != settings.preferences.showMenuBarIcon else { return }
+                    settings.setShowMenuBarIcon(newValue)
                 }
+            )
+        ) {
+            MenuBarPanelView(
+                settings: settings,
+                coordinator: coordinator,
+                onOpenMainWindow: { section in
+                    MainWindowPresenter.shared.show(section: section)
+                },
+                onOpenArchiveViaPanel: {
+                    MainWindowPresenter.shared.show(section: .browser)
+                    openArchiveViaSystemPanel()
+                },
+                onQuickCompressFilesViaPanel: {
+                    MainWindowPresenter.shared.show(section: .compress)
+                    pickFilesToCompressViaSystemPanel()
+                }
+            )
         }
-        .defaultSize(width: 920, height: 620)
-        .windowToolbarStyle(.unified)
+        .menuBarExtraStyle(.window)
         .commands {
             CommandGroup(replacing: .appInfo) {
                 Button(L10n.text("about.title")) {
-                    openWindow(id: "about")
+                    MainWindowPresenter.shared.show(section: .settings)
                 }
             }
 
+            CommandGroup(after: .appSettings) {
+                Button("偏好设置…") {
+                    MainWindowPresenter.shared.show(section: .settings)
+                }
+                .keyboardShortcut(",", modifiers: .command)
+            }
+
             CommandGroup(replacing: .newItem) {
-                Button(L10n.text("toolbar.new_archive")) {
-                    focusedModel?.presentNewArchiveSheet()
+                Button("快捷压缩") {
+                    MainWindowPresenter.shared.show(section: .compress)
                 }
                 .keyboardShortcut("n", modifiers: .command)
-                .disabled(focusedModel == nil || GlobalArchiveTaskCoordinator.shared.isEngineBusy)
+                .disabled(coordinator.isEngineBusy)
 
-                Button(L10n.text("empty.open_button")) {
-                    focusedModel?.presentOpenPanel()
+                Button("打开压缩包…") {
+                    MainWindowPresenter.shared.show(section: .browser)
+                    if let model = AppIncomingFileRouter.shared.primaryModel {
+                        model.presentOpenPanel()
+                    } else {
+                        openArchiveViaSystemPanel()
+                    }
                 }
                 .keyboardShortcut("o", modifiers: .command)
-                .disabled(focusedModel == nil)
 
                 Divider()
 
                 Button(L10n.text("toolbar.extract_all")) {
-                    focusedModel?.presentExtractSheet(preferSelected: false)
+                    AppIncomingFileRouter.shared.primaryModel?.presentExtractSheet(preferSelected: false)
                 }
                 .keyboardShortcut("e", modifiers: .command)
-                .disabled(!(focusedModel?.canExtract ?? false) || GlobalArchiveTaskCoordinator.shared.isEngineBusy)
+                .disabled(!(AppIncomingFileRouter.shared.primaryModel?.canExtract ?? false) || coordinator.isEngineBusy)
 
                 Button(L10n.text("toolbar.extract_selected")) {
-                    focusedModel?.presentExtractSheet(preferSelected: true)
+                    AppIncomingFileRouter.shared.primaryModel?.presentExtractSheet(preferSelected: true)
                 }
                 .keyboardShortcut("e", modifiers: [.command, .shift])
-                .disabled(!(focusedModel?.canExtractSelected ?? false) || GlobalArchiveTaskCoordinator.shared.isEngineBusy)
+                .disabled(!(AppIncomingFileRouter.shared.primaryModel?.canExtractSelected ?? false) || coordinator.isEngineBusy)
+            }
+
+            CommandMenu("视图导航") {
+                Button("归档浏览") { MainWindowPresenter.shared.show(section: .browser) }
+                    .keyboardShortcut("1", modifiers: .command)
+                Button("快捷压缩") { MainWindowPresenter.shared.show(section: .compress) }
+                    .keyboardShortcut("2", modifiers: .command)
+                Button("右键与联动") { MainWindowPresenter.shared.show(section: .integration) }
+                    .keyboardShortcut("3", modifiers: .command)
+                Button("设置") { MainWindowPresenter.shared.show(section: .settings) }
+                    .keyboardShortcut("4", modifiers: .command)
             }
 
             CommandGroup(after: .sidebar) {
                 Menu(L10n.text("menu.view.encoding")) {
                     ForEach(FilenameEncoding.allCases, id: \.self) { enc in
                         Button {
-                            focusedModel?.switchEncoding(enc)
+                            AppIncomingFileRouter.shared.primaryModel?.switchEncoding(enc)
                         } label: {
-                            if focusedModel?.selectedEncoding == enc {
+                            if AppIncomingFileRouter.shared.primaryModel?.selectedEncoding == enc {
                                 Label(L10n.encodingDisplayName(enc), systemImage: "checkmark")
                             } else {
                                 Text(L10n.encodingDisplayName(enc))
@@ -143,13 +364,28 @@ struct QuickZipApp: App {
                         }
                     }
                 }
-                .disabled(!(focusedModel?.canChangeEncoding ?? false))
+                .disabled(!(AppIncomingFileRouter.shared.primaryModel?.canChangeEncoding ?? false))
             }
         }
+    }
 
-        Window(L10n.text("about.title"), id: "about") {
-            AboutQuickZipView()
+    private func openArchiveViaSystemPanel() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        if panel.runModal() == .OK, let url = panel.url {
+            AppIncomingFileRouter.shared.openArchiveInPrimaryWindow(url)
         }
-        .windowResizability(.contentSize)
+    }
+
+    private func pickFilesToCompressViaSystemPanel() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = true
+        if panel.runModal() == .OK, !panel.urls.isEmpty {
+            settings.pendingCompressInputs = panel.urls
+        }
     }
 }

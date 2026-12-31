@@ -164,7 +164,7 @@ jobs:
             "- **macOS Universal 通用镜像（同时支持 Apple Silicon 与 Intel）**：\`QuickZip-${VERSION}-universal.dmg\`" \
             "- **完整性校验**：\`SHA256SUMS.txt\`" \
             "" \
-            "安装包内为单一 Universal（\`arm64\` + \`x86_64\`）应用 \`QuickZip.app\`，内嵌静态编译的 \`libarchive 3.8.12\` + \`liblzma 5.8.5\`（零 Homebrew 动态库依赖）、开启 App Sandbox，并通过 \`codesign --verify --deep --strict\`、\`lipo -archs\` 双架构扫描与 \`hdiutil verify\` 挂载复核。" \
+            "安装包内为单一 Universal（\`arm64\` + \`x86_64\`）应用 \`QuickZip.app\` 及内嵌沙盒 Finder 扩展 \`QuickZipFinder.appex\`（\`com.altair.quickzip.finder\`），内嵌静态编译的 \`libarchive 3.8.12\` + \`liblzma 5.8.5\`（零 Homebrew 动态库依赖），支持 ZIP AES-256 加密、多卷分卷、右键静默压缩/解压、顶部菜单栏常驻及与「快捷扩展 (QuickExtensions)」双向联动，并通过 \`codesign --verify --deep --strict\`、\`lipo -archs\` 全量双架构扫描与 \`hdiutil verify\` 挂载复核。" \
             "" \
             "### macOS 首次打开说明（开源无付费公证版本）" \
             "将 \`QuickZip.app\` 拖入「应用程序」后，若因通过浏览器下载带有 macOS 隔离标记而提示无法验证开发者或已损坏，可在终端执行一次以下命令解除下载隔离后直接打开：" \

@@ -19,6 +19,7 @@ struct ExtractSheet: View {
     }
 
     @State private var scope: ExtractScope = .all
+    @State private var outputMode: ExtractOutputMode = .smartIntoDestination
     @State private var confirmedDestinationURL: URL?
     @State private var suggestedUnconfirmedDirectory: URL?
 
@@ -75,6 +76,21 @@ struct ExtractSheet: View {
                     Picker(L10n.text("extract_sheet.scope"), selection: $scope) {
                         Text(L10n.text("extract_sheet.scope.all")).tag(ExtractScope.all)
                         Text(L10n.format("extract_sheet.scope.selected", Int64(selectedEntryIDs.count))).tag(ExtractScope.selected)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                }
+            }
+
+            if !inspection.isSingleFileStream {
+                HStack(alignment: .center, spacing: 12) {
+                    Text("解压方式")
+                        .frame(width: labelWidth, alignment: .trailing)
+
+                    Picker("解压方式", selection: $outputMode) {
+                        Text("智能防套娃").tag(ExtractOutputMode.smartIntoDestination)
+                        Text("同名文件夹").tag(ExtractOutputMode.intoSubfolder)
+                        Text("直接解压").tag(ExtractOutputMode.directIntoDestination)
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
@@ -138,6 +154,7 @@ struct ExtractSheet: View {
         .frame(width: 520)
         .onAppear {
             scope = (preferSelected && canChooseSelected) ? .selected : .all
+            outputMode = QuickZipSettingsStore.shared.preferences.smartAntiNesting ? .smartIntoDestination : .intoSubfolder
             let parentDir = archiveURL.deletingLastPathComponent().standardizedFileURL
             let bookmarked = SecurityScopedBookmarkStore.shared.resolveLastDestination()
             if let bookmarked, bookmarked.standardizedFileURL == parentDir {
@@ -187,7 +204,8 @@ struct ExtractSheet: View {
             destinationDirectory: destination,
             selectedEntryIDs: ids,
             encoding: encoding,
-            password: nil
+            password: nil,
+            outputMode: outputMode
         )
         if started {
             dismiss()

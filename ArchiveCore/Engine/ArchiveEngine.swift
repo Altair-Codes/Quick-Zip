@@ -90,8 +90,14 @@ public struct ArchiveEngine: Sendable {
     // MARK: - Inspect & List
 
     public func inspect(url: URL) throws -> ArchiveInspection {
+        let splitDescriptor = try SplitArchiveSupport.resolveDescriptor(for: url)
+        let reassembledHandle = try splitDescriptor.map {
+            try ReassembledSplitArchiveHandle(descriptor: $0, ioBufferSize: config.ioBufferSize)
+        }
+        let targetURL = reassembledHandle?.reassembledArchiveURL ?? url
+
         var info = qz_inspect_info_t()
-        let status = url.path.withCString { cPath in
+        let status = targetURL.path.withCString { cPath in
             qz_inspect_file(cPath, config.decoderMemoryLimitBytes, &info)
         }
 
@@ -100,6 +106,8 @@ public struct ArchiveEngine: Sendable {
         let rawFmt = extractCString(from: info.format_name)
         let rawFlt = extractCString(from: info.filter_name)
         let errMsg = extractCString(from: info.error_message)
+        let isSplit = splitDescriptor != nil
+        let partCount = splitDescriptor?.partURLs.count ?? 1
 
         if status != QZ_STATUS_OK {
             if let knownFmt = fmt, info.has_encrypted_headers {
@@ -111,6 +119,8 @@ public struct ArchiveEngine: Sendable {
                     hasEncryptedHeaders: true,
                     hasLegacyNonUTF8Names: info.has_legacy_non_utf8_names,
                     isZip64: info.is_zip64,
+                    isSplitArchive: isSplit,
+                    splitPartCount: partCount,
                     rawFormatName: rawFmt,
                     rawFilterName: rawFlt,
                     suggestedSingleFileName: nil
@@ -124,7 +134,7 @@ public struct ArchiveEngine: Sendable {
         }
 
         let suggestedName: String? = format.isSingleFileStream
-            ? Self.suggestSingleStreamOutputName(for: url, format: format)
+            ? Self.suggestSingleStreamOutputName(for: targetURL, format: format)
             : nil
 
         return ArchiveInspection(
@@ -135,6 +145,8 @@ public struct ArchiveEngine: Sendable {
             hasEncryptedHeaders: info.has_encrypted_headers,
             hasLegacyNonUTF8Names: info.has_legacy_non_utf8_names,
             isZip64: info.is_zip64,
+            isSplitArchive: isSplit,
+            splitPartCount: partCount,
             rawFormatName: rawFmt,
             rawFilterName: rawFlt,
             suggestedSingleFileName: suggestedName
@@ -149,12 +161,18 @@ public struct ArchiveEngine: Sendable {
         cancellation: CancellationToken? = nil,
         onBatch: (([ArchiveEntry]) -> Void)? = nil
     ) throws -> [ArchiveEntry] {
+        let splitDescriptor = try SplitArchiveSupport.resolveDescriptor(for: url)
+        let reassembledHandle = try splitDescriptor.map {
+            try ReassembledSplitArchiveHandle(descriptor: $0, ioBufferSize: config.ioBufferSize, cancellation: cancellation)
+        }
+        let targetURL = reassembledHandle?.reassembledArchiveURL ?? url
+
         var readerPtr: OpaquePointer?
         var errBuf = [CChar](repeating: 0, count: 512)
         let errLen = errBuf.count
 
         let openStatus = openReader(
-            url: url,
+            url: targetURL,
             encoding: encoding,
             password: password,
             readerOut: &readerPtr,
@@ -248,9 +266,20 @@ public struct ArchiveEngine: Sendable {
 
         emit(.preparing, force: true)
 
-        // 1. Source fingerprint + format inspection
-        let sourceFingerprint = try SourceFingerprint.capture(url: request.archiveURL)
-        let inspection = try inspect(url: request.archiveURL)
+        // 1. Source fingerprint(s) + optional split-volume reassembly + format inspection
+        let splitDescriptor = try SplitArchiveSupport.resolveDescriptor(for: request.archiveURL)
+        let sourceFingerprints: [SourceFingerprint]
+        if let splitDescriptor {
+            sourceFingerprints = try splitDescriptor.partURLs.map { try SourceFingerprint.capture(url: $0) }
+        } else {
+            sourceFingerprints = [try SourceFingerprint.capture(url: request.archiveURL)]
+        }
+
+        let reassembledHandle = try splitDescriptor.map {
+            try ReassembledSplitArchiveHandle(descriptor: $0, ioBufferSize: config.ioBufferSize, cancellation: cancellation)
+        }
+        let readableArchiveURL = reassembledHandle?.reassembledArchiveURL ?? request.archiveURL
+        let inspection = try inspect(url: readableArchiveURL)
 
         if inspection.hasEncryptedHeaders {
             throw ArchiveError.unsupportedFormat("Encrypted archive headers are not supported in v1")
@@ -275,7 +304,7 @@ public struct ArchiveEngine: Sendable {
 
         if !inspection.isSingleFileStream {
             let entries = try list(
-                url: request.archiveURL,
+                url: readableArchiveURL,
                 encoding: request.encoding,
                 password: request.password,
                 maxEntries: request.budget.maxEntries,
@@ -319,7 +348,8 @@ public struct ArchiveEngine: Sendable {
 
         // 3. Budget preflight check
         let budgetGuard = DiskBudgetGuard(budget: request.budget, targetVolumeURL: request.destinationDirectory)
-        let preflightBytes = expectedTotalBytes ?? UInt64(max(0, sourceFingerprint.size))
+        let sourceTotalBytes = splitDescriptor?.totalBytes ?? UInt64(max(0, sourceFingerprints.first?.size ?? 0))
+        let preflightBytes = expectedTotalBytes ?? sourceTotalBytes
         try budgetGuard.checkPreflightDiskSpace(estimatedOutputBytes: preflightBytes)
 
         // 4. Create exclusive same-volume staging workspace
@@ -339,7 +369,7 @@ public struct ArchiveEngine: Sendable {
         if inspection.isSingleFileStream {
             stagingRootURL = staging.stagingDirectoryURL
             stagedCommitName = "output.tmp"
-            desiredFinalName = inspection.suggestedSingleFileName ?? (request.archiveURL.lastPathComponent + ".out")
+            desiredFinalName = inspection.suggestedSingleFileName ?? (readableArchiveURL.lastPathComponent + ".out")
             preserveExtension = true
         } else {
             stagingRootURL = try staging.createPayloadDirectory(named: "payload")
@@ -359,7 +389,7 @@ public struct ArchiveEngine: Sendable {
         let errLen = errBuf.count
 
         let openStatus = openReader(
-            url: request.archiveURL,
+            url: readableArchiveURL,
             encoding: request.encoding,
             password: request.password,
             readerOut: &readerPtr,
@@ -508,18 +538,67 @@ public struct ArchiveEngine: Sendable {
             qz_reader_close(reader)
             fdWriter.close()
 
-            try sourceFingerprint.verifyUnchanged()
+            for fp in sourceFingerprints {
+                try fp.verifyUnchanged()
+            }
 
-            let finalURL = try staging.commit(
-                stagedItemName: stagedCommitName,
-                desiredName: desiredFinalName,
-                preserveExtension: preserveExtension
-            )
+            let committedURLs: [URL]
+            if inspection.isSingleFileStream {
+                let finalURL = try staging.commit(
+                    stagedItemName: stagedCommitName,
+                    desiredName: desiredFinalName,
+                    preserveExtension: preserveExtension
+                )
+                committedURLs = [finalURL]
+            } else {
+                let topLevelChildren = (try? FileManager.default.contentsOfDirectory(
+                    at: stagingRootURL,
+                    includingPropertiesForKeys: [.isDirectoryKey],
+                    options: []
+                )) ?? []
+
+                switch request.outputMode {
+                case .intoSubfolder:
+                    let finalURL = try staging.commit(
+                        stagedItemName: stagedCommitName,
+                        desiredName: desiredFinalName,
+                        preserveExtension: false
+                    )
+                    committedURLs = [finalURL]
+
+                case .smartIntoDestination:
+                    if topLevelChildren.count == 1 {
+                        let urls = try staging.commitDirectChildren(fromStagedDirectory: stagedCommitName)
+                        committedURLs = urls
+                    } else {
+                        let finalURL = try staging.commit(
+                            stagedItemName: stagedCommitName,
+                            desiredName: desiredFinalName,
+                            preserveExtension: false
+                        )
+                        committedURLs = [finalURL]
+                    }
+
+                case .directIntoDestination:
+                    if topLevelChildren.isEmpty {
+                        let finalURL = try staging.commit(
+                            stagedItemName: stagedCommitName,
+                            desiredName: desiredFinalName,
+                            preserveExtension: false
+                        )
+                        committedURLs = [finalURL]
+                    } else {
+                        committedURLs = try staging.commitDirectChildren(fromStagedDirectory: stagedCommitName)
+                    }
+                }
+            }
             committed = true
 
+            let primaryOutputURL = committedURLs.first ?? request.destinationDirectory
             emit(.succeeded, bytes: totalWritten, totalBytes: expectedTotalBytes ?? totalWritten, items: filesCount + dirsCount, totalItems: filesCount + dirsCount, force: true)
             return ExtractResult(
-                outputURL: finalURL,
+                outputURL: primaryOutputURL,
+                outputURLs: committedURLs,
                 extractedFiles: filesCount,
                 extractedDirectories: dirsCount,
                 totalBytesWritten: totalWritten
@@ -630,19 +709,29 @@ public struct ArchiveEngine: Sendable {
         case .tarGz: qzFmt = QZ_WRITE_FORMAT_TAR_GZ
         }
 
-        let engineLevel = request.level.engineLevel(for: request.format)
-        let openSt = stagedFileURL.path.withCString { cPath in
-            qz_writer_open(
-                cPath,
-                qzFmt,
-                engineLevel,
-                false,
-                config.ioBufferSize,
-                &writerPtr,
-                &errBuf,
-                errLen
-            )
+        let wantsEncryption = !(request.password?.isEmpty ?? true)
+        if wantsEncryption && request.format != .zip {
+            throw ArchiveError.unsupportedFormat("Password encryption on create is supported for ZIP format only")
         }
+
+        let engineLevel = request.level.engineLevel(for: request.format)
+        let qzEnc: qz_write_encryption_t
+        if wantsEncryption {
+            qzEnc = (request.encryption == .zipCrypto) ? QZ_WRITE_ENCRYPTION_ZIPCRYPTO : QZ_WRITE_ENCRYPTION_AES256
+        } else {
+            qzEnc = QZ_WRITE_ENCRYPTION_NONE
+        }
+
+        let openSt = openWriter(
+            path: stagedFileURL.path,
+            format: qzFmt,
+            compressionLevel: engineLevel,
+            zipStoreOnly: false,
+            password: wantsEncryption ? request.password : nil,
+            encryption: qzEnc,
+            writerOut: &writerPtr,
+            errBuf: &errBuf
+        )
         guard openSt == QZ_STATUS_OK, let writer = writerPtr else {
             let err = mapStatus(openSt, message: cString(errBuf))
             emit(.failed, force: true)
@@ -793,23 +882,42 @@ public struct ArchiveEngine: Sendable {
             }
 
             let desiredFileName = request.format.fullFileName(baseName: request.baseName)
-            let finalURL = try staging.commit(
-                stagedItemName: stagedFileName,
-                desiredName: desiredFileName,
-                preserveExtension: true
-            )
-            committed = true
+            let stagedAttrs = try FileManager.default.attributesOfItem(atPath: stagedFileURL.path)
+            let stagedSize = (stagedAttrs[.size] as? NSNumber)?.uint64Value ?? 0
 
-            let attrs = try FileManager.default.attributesOfItem(atPath: finalURL.path)
-            let outSize = (attrs[.size] as? NSNumber)?.uint64Value ?? 0
+            let finalURL: URL
+            let splitPartURLs: [URL]
+            if let splitLimit = request.splitVolumeSizeBytes, splitLimit > 0, stagedSize > splitLimit {
+                let stagedParts = try SplitArchiveSupport.splitStagedArchive(
+                    sourceFileURL: stagedFileURL,
+                    in: staging.stagingDirectoryURL,
+                    volumeSizeBytes: splitLimit,
+                    ioBufferSize: config.ioBufferSize,
+                    cancellation: cancellation
+                )
+                splitPartURLs = try staging.commitSplitParts(
+                    stagedPartNames: stagedParts,
+                    desiredBaseArchiveName: desiredFileName
+                )
+                finalURL = splitPartURLs[0]
+            } else {
+                finalURL = try staging.commit(
+                    stagedItemName: stagedFileName,
+                    desiredName: desiredFileName,
+                    preserveExtension: true
+                )
+                splitPartURLs = [finalURL]
+            }
+            committed = true
 
             emit(.succeeded, bytes: totalInputBytes, totalBytes: totalInputBytes, items: filesCount + dirsCount, totalItems: items.count, force: true)
             return CreateResult(
                 outputURL: finalURL,
+                splitPartURLs: splitPartURLs,
                 archivedFiles: filesCount,
                 archivedDirectories: dirsCount,
                 inputBytesRead: progressBridge.bytesRead,
-                outputFileSize: outSize
+                outputFileSize: stagedSize
             )
         } catch let err as ArchiveError {
             if err == .cancelled {
@@ -984,18 +1092,16 @@ public struct ArchiveEngine: Sendable {
         case .tarGz: qzFmt = QZ_WRITE_FORMAT_TAR_GZ
         }
 
-        let openSt = outputURL.path.withCString { cPath in
-            qz_writer_open(
-                cPath,
-                qzFmt,
-                compressionLevel,
-                zipStoreOnly,
-                config.ioBufferSize,
-                &writerPtr,
-                &errBuf,
-                errLen
-            )
-        }
+        let openSt = openWriter(
+            path: outputURL.path,
+            format: qzFmt,
+            compressionLevel: compressionLevel,
+            zipStoreOnly: zipStoreOnly,
+            password: nil,
+            encryption: QZ_WRITE_ENCRYPTION_NONE,
+            writerOut: &writerPtr,
+            errBuf: &errBuf
+        )
         guard openSt == QZ_STATUS_OK, let writer = writerPtr else {
             throw mapStatus(openSt, message: cString(errBuf))
         }
@@ -1104,7 +1210,8 @@ public struct ArchiveEngine: Sendable {
     }
 
     public static func suggestExtractDirectoryName(for archiveURL: URL) -> String {
-        let stripped = WritableArchiveFormat.stripKnownArchiveExtension(from: archiveURL.lastPathComponent)
+        let baseName = SplitArchiveSupport.parseSplitBaseName(for: archiveURL) ?? archiveURL.lastPathComponent
+        let stripped = WritableArchiveFormat.stripKnownArchiveExtension(from: baseName)
         return StagingWorkspace.sanitizeTopLevelName(stripped)
     }
 
@@ -1153,6 +1260,28 @@ public struct ArchiveEngine: Sendable {
                 throw ArchiveError.pathCollision("Duplicate top-level input name '\(name)' from '\(prev.deletingLastPathComponent().path)' and '\(url.deletingLastPathComponent().path)'")
             }
             seen[key] = url
+        }
+    }
+
+    private func openWriter(
+        path: String,
+        format: qz_write_format_t,
+        compressionLevel: Int32,
+        zipStoreOnly: Bool,
+        password: String?,
+        encryption: qz_write_encryption_t,
+        writerOut: inout OpaquePointer?,
+        errBuf: inout [CChar]
+    ) -> qz_status_t {
+        let errLen = errBuf.count
+        let bufSize = config.ioBufferSize
+        return path.withCString { cPath in
+            if let password, !password.isEmpty {
+                return password.withCString { cPass in
+                    qz_writer_open(cPath, format, compressionLevel, zipStoreOnly, cPass, encryption, bufSize, &writerOut, &errBuf, errLen)
+                }
+            }
+            return qz_writer_open(cPath, format, compressionLevel, zipStoreOnly, nil, QZ_WRITE_ENCRYPTION_NONE, bufSize, &writerOut, &errBuf, errLen)
         }
     }
 

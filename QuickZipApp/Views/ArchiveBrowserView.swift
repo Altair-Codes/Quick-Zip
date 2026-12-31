@@ -20,9 +20,14 @@ struct ArchiveBrowserView: View {
                     archiveTable
                 }
             } else if model.isLoadingArchive {
-                ProgressView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color(nsColor: .textBackgroundColor))
+                VStack(spacing: 10) {
+                    ProgressView()
+                    Text("正在读取归档目录…")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color(nsColor: .textBackgroundColor))
             }
         }
         .background(Color(nsColor: .textBackgroundColor))
@@ -33,14 +38,23 @@ struct ArchiveBrowserView: View {
             ArchiveFormatBadgeIcon(format: inspection.format)
 
             VStack(alignment: .leading, spacing: 3) {
-                Text(url.lastPathComponent)
-                    .font(.system(size: 17, weight: .semibold))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                HStack(spacing: 8) {
+                    Text(url.lastPathComponent)
+                        .font(.system(size: 16, weight: .semibold))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+
+                    if inspection.isSplitArchive {
+                        QuickZipStatusPill(text: "\(inspection.splitPartCount) 分卷", tone: .accent)
+                    }
+                    if inspection.hasEncryptedEntries {
+                        QuickZipStatusPill(text: "已加密", tone: .orange)
+                    }
+                }
 
                 HStack(spacing: 10) {
                     Text(model.headerSubtitle)
-                        .font(.system(size: 12))
+                        .font(.system(size: 12).monospacedDigit())
                         .foregroundStyle(.secondary)
 
                     if model.shouldShowInlineEncodingControl {
@@ -75,9 +89,60 @@ struct ArchiveBrowserView: View {
             }
 
             Spacer(minLength: 8)
+
+            // Search bar appears ONLY when an archive is browsable (never in empty state)
+            if inspection.canBrowseEntries {
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    TextField("搜索归档内文件…", text: $model.searchQuery)
+                        .textFieldStyle(.plain)
+                        .font(.callout)
+                    if !model.searchQuery.isEmpty {
+                        Button {
+                            model.searchQuery = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .frame(width: 196)
+                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.10), lineWidth: 1)
+                )
+            }
+
+            Button {
+                model.presentExtractSheet(preferSelected: !model.selectedEntryIDs.isEmpty)
+            } label: {
+                Label(
+                    model.selectedEntryIDs.isEmpty ? "解压…" : "解压所选 (\(model.selectedEntryIDs.count))",
+                    systemImage: "arrow.down.to.line"
+                )
+            }
+            .buttonStyle(QuickZipPrimaryPillButtonStyle())
+            .disabled(!model.canExtract || isEngineBusy)
+
+            Button {
+                model.closeArchiveSession()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.caption.weight(.semibold))
+            }
+            .buttonStyle(QuickZipSecondaryPillButtonStyle())
+            .help("关闭当前压缩包")
+            .accessibilityLabel("关闭当前压缩包")
         }
         .padding(.horizontal, 20)
-        .padding(.vertical, 14)
+        .padding(.vertical, 13)
         .background(Color(nsColor: .textBackgroundColor))
     }
 
@@ -150,21 +215,20 @@ struct ArchiveBrowserView: View {
         return VStack(spacing: 14) {
             Spacer()
             Image(systemName: "doc.zipper")
-                .font(.system(size: 38, weight: .light))
-                .foregroundStyle(.secondary)
+                .font(.system(size: 40, weight: .light))
+                .foregroundStyle(Color.accentColor)
 
             Text(outputName)
-                .font(.system(size: 16, weight: .semibold))
+                .font(.system(size: 17, weight: .semibold))
 
             Text(L10n.format("single_stream.subtitle", outputName))
-                .font(.system(size: 13))
+                .font(.callout)
                 .foregroundStyle(.secondary)
 
             Button(L10n.text("toolbar.extract")) {
                 model.presentExtractSheet(preferSelected: false)
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
+            .buttonStyle(QuickZipPrimaryPillButtonStyle())
             .disabled(isEngineBusy)
             .padding(.top, 4)
 
@@ -178,10 +242,10 @@ struct ArchiveBrowserView: View {
         VStack(spacing: 12) {
             Spacer()
             Image(systemName: "lock.doc")
-                .font(.system(size: 34, weight: .light))
+                .font(.system(size: 36, weight: .light))
                 .foregroundStyle(.secondary)
             Text(message)
-                .font(.system(size: 14))
+                .font(.callout)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 400)

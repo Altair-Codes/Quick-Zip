@@ -122,4 +122,29 @@ final class QuickZipAppTests: XCTestCase {
         XCTAssertEqual(zhDict["CFBundleDisplayName"], "快捷压缩")
         XCTAssertEqual(enDict["CFBundleDisplayName"], "QuickZip")
     }
+
+    func testQuickZipHandoffActionURLAndSplitArchiveDetection() throws {
+        XCTAssertTrue(QuickZipConstants.isArchiveURL(URL(fileURLWithPath: "/tmp/demo.zip")))
+        XCTAssertTrue(QuickZipConstants.isArchiveURL(URL(fileURLWithPath: "/tmp/demo.tar.gz")))
+        XCTAssertTrue(QuickZipConstants.isArchiveURL(URL(fileURLWithPath: "/tmp/demo.zip.001")))
+        XCTAssertTrue(QuickZipConstants.isArchiveURL(URL(fileURLWithPath: "/tmp/demo.7z.003")))
+        XCTAssertFalse(QuickZipConstants.isArchiveURL(URL(fileURLWithPath: "/tmp/report.pdf")))
+        XCTAssertFalse(QuickZipConstants.isArchiveURL(URL(fileURLWithPath: "/tmp/photo.001")))
+
+        let paths = ["/Users/test/Desktop/a.txt", "/Users/test/Desktop/folder"]
+        let encoded = try JSONEncoder().encode(paths).base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+        let url = try XCTUnwrap(URL(string: "quickzip://action?kind=compressHere&targets=\(encoded)&source=quickextensions"))
+        let cmd = try XCTUnwrap(QuickZipHandoffQueue.parseActionURL(url))
+        XCTAssertEqual(cmd.action, .compressHere)
+        XCTAssertEqual(cmd.targetPaths, paths)
+        XCTAssertEqual(cmd.source, "quickextensions")
+
+        let prefs = QuickZipPreferences()
+        XCTAssertFalse(prefs.showInDock)
+        XCTAssertTrue(prefs.showMenuBarIcon)
+        XCTAssertEqual(prefs.finderMode, .autoYieldToQuickExtensions)
+    }
 }

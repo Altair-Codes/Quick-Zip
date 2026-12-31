@@ -5,7 +5,8 @@
 - **产物文件名 / Product Name**：`QuickZip.app`（`CFBundleName = QuickZip`）
 - **中文显示名（`zh-Hans.lproj/InfoPlist.strings`）**：快捷压缩
 - **英文显示名（`en.lproj/InfoPlist.strings`）**：`QuickZip`
-- **Bundle Identifier**：`com.altair.quickzip`
+- **Bundle Identifier**：`com.altair.quickzip`（Finder 扩展：`com.altair.quickzip.finder`）
+- **后台与菜单栏**：支持隐藏程序坞（Dock）图标、后台静默常驻顶部菜单栏，并支持与 [快捷扩展（QuickExtensions）](https://github.com/Altair-Codes/Quick-Extensions) 双向联动与右键菜单智能防重。
 - **系统要求**：macOS 14.0+（Universal 2 通用单包，同时支持 Apple Silicon `arm64` 与 Intel `x86_64`；macOS 26+ 启用原生 Liquid Glass，macOS 14–15 及减少透明度/高对比度自动使用不透明系统语义表面）
 - **随包引擎**：静态编译锁定版 `libarchive 3.8.12` + `xz/liblzma 5.8.5`，仅链接 macOS 系统库（`zlib`、`libbz2`、`libiconv`、`CommonCrypto`），**零 Homebrew 动态库依赖**，可在干净 macOS 离线运行。
 
@@ -16,7 +17,8 @@
 | 格式 | 浏览包内目录 | 按选中项解压 | 全部解压 | 创建 |
 | --- | :---: | :---: | :---: | :---: |
 | ZIP / ZIP64 | 支持 | 支持 | 支持 | 支持（默认 Deflate，自动 ZIP64，UTF-8） |
-| ZIP 密码（ZipCrypto / WinZip AES-128·256） | 支持 | 支持 | 支持 | 后续（V1.1） |
+| ZIP 密码（ZipCrypto / WinZip AES-128·256） | 支持 | 支持 | 支持 | 支持（AES-256 / ZipCrypto，默认密码存系统钥匙串） |
+| 分卷压缩包（`.001` / `.002` …） | 支持（透明重组） | 支持 | 支持 | 支持（10 MB ~ 4 GB 预设或自定义大小） |
 | 老非 UTF-8 ZIP（GBK / CP437 / Shift-JIS） | 支持（按需内联切换编码） | 支持 | 支持 | —（新包一律 UTF-8） |
 | 7z（普通 / 固实 LZMA2，未加密） | 支持 | 支持 | 支持 | 支持（默认单线程低内存 LZMA2） |
 | RAR4 / RAR5（未加密单卷） | 支持 | 支持 | 支持 | — |
@@ -27,10 +29,10 @@
 
 ## 安全与文件保护设计
 
-1. **App Sandbox**：启用 `com.apple.security.app-sandbox`、`files.user-selected.read-write`、`files.bookmarks.app-scope`；打开归档仅获只读访问权，输出目录由系统面板授权。
+1. **扩展沙盒与宿主静默直达**：内嵌 `QuickZipFinder.appex` 运行于严格 App Sandbox；宿主应用支持 Finder 右键静默读写当前目录与任意外置卷，免除重复弹窗授权。
 2. **路径与句柄防护**：拒绝越界路径（`..`/绝对路径/盘符/NUL）、符号链接、硬链接及设备特殊条目；检测 APFS 语义下的大小写与 Unicode NFC/NFD 碰撞及文件-目录冲突；全程通过目录文件描述符 `mkdirat`/`openat(..., O_NOFOLLOW)` 写入。
 3. **原子无覆盖提交**：同卷独占私有暂存目录（`.QuickZipStaging-<UUID>`, `0700`）+ `renameatx_np(..., RENAME_EXCL)` 提交；目标重名自动递增 `名称 (2)` 并保留 `.tar.gz` 等复合扩展名，永不覆写已有结果或损坏原文件。
-4. **资源与内存预算**：默认每任务 `128 MiB` 解码内存上限（在分配 LZMA/PPMd 字典前即拦截超限归档），同时校验条目数、展开写出量、源文件指纹一致性及目标卷与 7z 临时目录磁盘空间。
+4. **资源与内存预算**：默认每任务 `256 MiB` 解码内存上限与 `32 GiB` 展开体积上限（可在设置中调整，在分配 LZMA/PPMd 字典前即拦截超限归档），同时校验条目数、源文件指纹一致性及目标卷磁盘空间。
 
 ---
 

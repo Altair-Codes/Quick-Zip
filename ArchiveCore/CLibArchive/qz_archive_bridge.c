@@ -661,6 +661,8 @@ qz_status_t qz_writer_open(
     qz_write_format_t format,
     int compression_level,
     bool zip_store_only,
+    const char *passphrase,
+    qz_write_encryption_t encryption,
     size_t block_size,
     qz_writer_t **out_writer,
     char *err_buf,
@@ -669,6 +671,12 @@ qz_status_t qz_writer_open(
     ensure_utf8_locale();
     if (!output_path || !out_writer) return QZ_STATUS_ERR_INTERNAL;
     *out_writer = NULL;
+
+    bool wants_encryption = (passphrase != NULL && passphrase[0] != '\0');
+    if (wants_encryption && format != QZ_WRITE_FORMAT_ZIP) {
+        copy_err(err_buf, err_buf_len, "Password encryption on create is supported for ZIP format only");
+        return QZ_STATUS_ERR_UNSUPPORTED;
+    }
 
     struct archive *a = archive_write_new();
     if (!a) return QZ_STATUS_ERR_INTERNAL;
@@ -700,6 +708,13 @@ qz_status_t qz_writer_open(
             if (r == ARCHIVE_OK) {
                 /* UTF-8 filenames; leave ZIP64 on automatic mode so standard <4GiB ZIPs remain maximally interoperable */
                 archive_write_set_format_option(a, "zip", "hdrcharset", "UTF-8");
+            }
+            if (r == ARCHIVE_OK && wants_encryption) {
+                const char *enc_name = (encryption == QZ_WRITE_ENCRYPTION_ZIPCRYPTO) ? "zipcrypt" : "aes256";
+                r = archive_write_set_format_option(a, "zip", "encryption", enc_name);
+                if (r == ARCHIVE_OK) {
+                    r = archive_write_set_passphrase(a, passphrase);
+                }
             }
             break;
 

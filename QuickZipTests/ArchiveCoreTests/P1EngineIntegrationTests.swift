@@ -594,4 +594,107 @@ final class P1EngineIntegrationTests: XCTestCase {
         try assertNoLeftoverStaging(in: outDir)
         XCTAssertLessThanOrEqual(afterFDs - baselineFDs, 1, "FD leak detected: baseline=\(baselineFDs), after 30 rounds=\(afterFDs)")
     }
+
+    func testCreatePasswordProtectedZipAES256AndZipCryptoRoundTrip() throws {
+        let srcDir = tempDir.appendingPathComponent("secret_docs", isDirectory: true)
+        try FileManager.default.createDirectory(at: srcDir, withIntermediateDirectories: true)
+        let secretContent = "Top Secret QuickZip AES-256 Payload 机密内容 2026\n"
+        try Data(secretContent.utf8).write(to: srcDir.appendingPathComponent("contract.txt"))
+
+        let outDir = tempDir.appendingPathComponent("enc_out", isDirectory: true)
+        try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+
+        for (label, encMode) in [("aes256", ArchiveWriteEncryption.aes256), ("zipcrypto", ArchiveWriteEncryption.zipCrypto)] {
+            let password = "Qz!\(label)#2026"
+            let created = try engine.create(CreateRequest(
+                inputURLs: [srcDir],
+                destinationDirectory: outDir,
+                baseName: "Secret_\(label)",
+                format: .zip,
+                level: .standard,
+                password: password,
+                encryption: encMode
+            ))
+
+            let info = try engine.inspect(url: created.outputURL)
+            XCTAssertTrue(info.hasEncryptedEntries, "Expected encrypted entries for \(label)")
+
+            XCTAssertThrowsError(try engine.extract(ExtractRequest(
+                archiveURL: created.outputURL,
+                destinationDirectory: outDir
+            ))) { err in
+                XCTAssertEqual(err as? ArchiveError, .passwordRequired)
+            }
+
+            XCTAssertThrowsError(try engine.extract(ExtractRequest(
+                archiveURL: created.outputURL,
+                destinationDirectory: outDir,
+                password: "WrongPassword"
+            )))
+
+            let extractOut = tempDir.appendingPathComponent("dec_\(label)", isDirectory: true)
+            try FileManager.default.createDirectory(at: extractOut, withIntermediateDirectories: true)
+            let ex = try engine.extract(ExtractRequest(
+                archiveURL: created.outputURL,
+                destinationDirectory: extractOut,
+                password: password
+            ))
+            let decoded = try String(contentsOf: ex.outputURL.appendingPathComponent("secret_docs/contract.txt"), encoding: .utf8)
+            XCTAssertEqual(decoded, secretContent)
+
+            if let sevenZ = find7zz() {
+                let (rc, _, err) = try runTool(sevenZ, args: ["t", "-p\(password)", created.outputURL.path])
+                XCTAssertEqual(rc, 0, "7zz failed to verify \(label) encrypted zip: \(err)")
+            }
+        }
+    }
+
+    func testCreateAndExtractSplitVolumeArchiveAndSmartAntiNesting() throws {
+        let srcDir = tempDir.appendingPathComponent("ProjectFolder", isDirectory: true)
+        try FileManager.default.createDirectory(at: srcDir, withIntermediateDirectories: true)
+        var randomBytes = [UInt8](repeating: 0, count: 320 * 1024)
+        arc4random_buf(&randomBytes, randomBytes.count)
+        let blobData = Data(randomBytes)
+        try blobData.write(to: srcDir.appendingPathComponent("payload.bin"))
+        try Data("README".utf8).write(to: srcDir.appendingPathComponent("README.md"))
+
+        let outDir = tempDir.appendingPathComponent("split_out", isDirectory: true)
+        try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+
+        let created = try engine.create(CreateRequest(
+            inputURLs: [srcDir],
+            destinationDirectory: outDir,
+            baseName: "BigSplit",
+            format: .zip,
+            level: .fast,
+            splitVolumeSizeBytes: 100 * 1024
+        ))
+
+        XCTAssertEqual(created.outputURL.lastPathComponent, "BigSplit.zip.001")
+        XCTAssertGreaterThanOrEqual(created.splitPartURLs.count, 3)
+
+        let info = try engine.inspect(url: created.splitPartURLs[1])
+        XCTAssertTrue(info.isSplitArchive)
+        XCTAssertEqual(info.splitPartCount, created.splitPartURLs.count)
+
+        let smartOut = tempDir.appendingPathComponent("smart_out", isDirectory: true)
+        try FileManager.default.createDirectory(at: smartOut, withIntermediateDirectories: true)
+        let exSmart = try engine.extract(ExtractRequest(
+            archiveURL: created.outputURL,
+            destinationDirectory: smartOut,
+            outputMode: .smartIntoDestination
+        ))
+        XCTAssertEqual(exSmart.outputURL.lastPathComponent, "ProjectFolder")
+        XCTAssertEqual(try Data(contentsOf: exSmart.outputURL.appendingPathComponent("payload.bin")), blobData)
+
+        let subOut = tempDir.appendingPathComponent("sub_out", isDirectory: true)
+        try FileManager.default.createDirectory(at: subOut, withIntermediateDirectories: true)
+        let exSub = try engine.extract(ExtractRequest(
+            archiveURL: created.outputURL,
+            destinationDirectory: subOut,
+            outputMode: .intoSubfolder
+        ))
+        XCTAssertEqual(exSub.outputURL.lastPathComponent, "BigSplit")
+        XCTAssertEqual(try Data(contentsOf: exSub.outputURL.appendingPathComponent("ProjectFolder/payload.bin")), blobData)
+    }
 }
