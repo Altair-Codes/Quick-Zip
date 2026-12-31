@@ -10,23 +10,41 @@ struct MenuBarPanelView: View {
     let onOpenArchiveViaPanel: () -> Void
     let onQuickCompressFilesViaPanel: () -> Void
 
+    @State private var themeStore = QuickSuiteThemeStore.shared
+    @Environment(\.colorScheme) private var systemColorScheme
+
+    private var effectiveColorScheme: ColorScheme {
+        themeStore.resolvedColorScheme(systemScheme: systemColorScheme)
+    }
+
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.1"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.2.0"
     }
 
     var body: some View {
+        let palette = themeStore.palette(for: effectiveColorScheme)
+        panelBody(palette: palette)
+            .environment(\.quickSuitePalette, palette)
+            .tint(palette.accent)
+            .preferredColorScheme(themeStore.preferredColorScheme())
+    }
+
+    private func panelBody(palette: QuickSuitePalette) -> some View {
         VStack(alignment: .leading, spacing: 11) {
             // Header
             HStack(spacing: 8) {
                 Image(systemName: "archivebox.fill")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(palette.accent)
+                    .frame(width: 24, height: 24)
+                    .background(palette.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: QuickSuiteRadii.sm, style: .continuous))
                 Text("快捷压缩 · QuickZip")
                     .font(.headline)
+                    .foregroundStyle(palette.text)
                 Spacer()
                 Text("v\(appVersion)")
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.secondary)
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(palette.secondaryText)
             }
 
             // Update available banner
@@ -35,7 +53,7 @@ struct MenuBarPanelView: View {
                     onOpenMainWindow(.settings)
                 } label: {
                     Label("发现新版本 v\(manifest.version)，点击应用内更新", systemImage: "arrow.down.circle.fill")
-                        .font(.caption.weight(.medium))
+                        .font(.caption.weight(.medium).monospacedDigit())
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(QuickZipPrimaryPillButtonStyle())
@@ -47,14 +65,15 @@ struct MenuBarPanelView: View {
                     HStack {
                         Image(systemName: active.kind == .extract ? "arrow.down.to.line" : "archivebox")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(Color.accentColor)
+                            .foregroundStyle(palette.accent)
                         Text(active.kind == .extract ? "正在后台解压…" : "正在后台压缩…")
                             .font(.callout.weight(.medium))
+                            .foregroundStyle(palette.text)
                         Spacer()
                         if let frac = active.fractionCompleted {
                             Text("\(Int((frac * 100).rounded()))%")
                                 .font(.caption.monospacedDigit())
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(palette.secondaryText)
                         }
                     }
 
@@ -69,7 +88,7 @@ struct MenuBarPanelView: View {
                     HStack {
                         Text(QuickZipByteFormat.string(active.processedBytes))
                             .font(.caption2.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.secondaryText)
                         Spacer()
                         if active.phase != .finalizing {
                             Button("取消任务") {
@@ -82,38 +101,42 @@ struct MenuBarPanelView: View {
                     }
                 }
                 .padding(10)
-                .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .background(palette.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: QuickSuiteRadii.item, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: QuickSuiteRadii.item, style: .continuous)
+                        .strokeBorder(palette.accent.opacity(0.18), lineWidth: 1)
+                )
             }
 
             // Quick actions
             VStack(alignment: .leading, spacing: 4) {
-                menuActionRow(title: "打开主窗口", systemImage: "macwindow") {
+                menuActionRow(title: "打开主窗口", systemImage: "macwindow", palette: palette) {
                     onOpenMainWindow(.browser)
                 }
-                menuActionRow(title: "新建压缩包…", systemImage: "doc.badge.plus") {
+                menuActionRow(title: "新建压缩包…", systemImage: "doc.badge.plus", palette: palette) {
                     onQuickCompressFilesViaPanel()
                 }
                 .disabled(coordinator.isEngineBusy)
 
-                menuActionRow(title: "打开并浏览压缩包…", systemImage: "folder") {
+                menuActionRow(title: "打开并浏览压缩包…", systemImage: "folder", palette: palette) {
                     onOpenArchiveViaPanel()
                 }
             }
 
             // Recent activities
             if !settings.recentActivities.isEmpty {
-                Divider()
+                Rectangle().fill(palette.divider).frame(height: 1)
                 HStack {
                     Text("最近处理")
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryText)
                     Spacer()
                     Button("清空") {
                         settings.clearRecentHistory()
                     }
                     .buttonStyle(.plain)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryText)
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
@@ -127,23 +150,24 @@ struct MenuBarPanelView: View {
                             HStack(spacing: 8) {
                                 Image(systemName: item.kind == "create" ? "archivebox" : "folder.fill")
                                     .font(.caption)
-                                    .foregroundStyle(item.kind == "create" ? Color.accentColor : Color.secondary)
+                                    .foregroundStyle(item.kind == "create" ? palette.accent : palette.secondaryText)
                                     .frame(width: 14)
 
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(item.title)
                                         .font(.callout)
+                                        .foregroundStyle(palette.text)
                                         .lineLimit(1)
                                         .truncationMode(.middle)
                                     Text(recentSubtitle(item))
                                         .font(.caption2.monospacedDigit())
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(palette.secondaryText)
                                         .lineLimit(1)
                                 }
                                 Spacer()
                                 Image(systemName: "arrow.up.forward.square")
                                     .font(.caption2)
-                                    .foregroundStyle(.tertiary)
+                                    .foregroundStyle(palette.tertiaryText)
                             }
                             .padding(.horizontal, 6)
                             .padding(.vertical, 4)
@@ -154,7 +178,7 @@ struct MenuBarPanelView: View {
                 }
             }
 
-            Divider()
+            Rectangle().fill(palette.divider).frame(height: 1)
 
             // Status & footer controls
             HStack(spacing: 6) {
@@ -163,7 +187,7 @@ struct MenuBarPanelView: View {
                     .frame(width: 7, height: 7)
                 Text(settings.effectiveIntegrationBadgeText)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryText)
                     .lineLimit(1)
                 Spacer()
                 Button("联动") {
@@ -196,27 +220,33 @@ struct MenuBarPanelView: View {
                     NSApp.terminate(nil)
                 }
                 .buttonStyle(.borderless)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(palette.secondaryText)
             }
         }
         .padding(14)
         .frame(width: 316)
+        .background(palette.canvas.opacity(0.92))
     }
 
-    private func menuActionRow(title: String, systemImage: String, action: @escaping () -> Void) -> some View {
+    private func menuActionRow(title: String, systemImage: String, palette: QuickSuitePalette, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 8) {
                 Image(systemName: systemImage)
                     .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(palette.accent)
                     .frame(width: 18)
                 Text(title)
                     .font(.callout)
+                    .foregroundStyle(palette.text)
                 Spacer()
             }
             .padding(.horizontal, 8)
-            .padding(.vertical, 5)
-            .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .padding(.vertical, 6)
+            .background(palette.subtleFill, in: RoundedRectangle(cornerRadius: QuickSuiteRadii.item, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: QuickSuiteRadii.item, style: .continuous)
+                    .strokeBorder(palette.border, lineWidth: 0.75)
+            )
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

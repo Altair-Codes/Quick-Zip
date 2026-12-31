@@ -6,11 +6,13 @@ struct ArchiveBrowserView: View {
     @Bindable var model: ArchiveWindowModel
     let isEngineBusy: Bool
 
+    @Environment(\.quickSuitePalette) private var palette
+
     var body: some View {
         VStack(spacing: 0) {
             if let inspection = model.inspection, let archiveURL = model.archiveURL {
                 archiveHeader(url: archiveURL, inspection: inspection)
-                Divider()
+                Rectangle().fill(palette.divider).frame(height: 1)
 
                 if inspection.isSingleFileStream {
                     singleFileStreamView(url: archiveURL, inspection: inspection)
@@ -24,13 +26,13 @@ struct ArchiveBrowserView: View {
                     ProgressView()
                     Text("正在读取归档目录…")
                         .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryText)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color(nsColor: .textBackgroundColor))
+                .background(palette.canvas)
             }
         }
-        .background(Color(nsColor: .textBackgroundColor))
+        .background(palette.canvas)
     }
 
     private func archiveHeader(url: URL, inspection: ArchiveInspection) -> some View {
@@ -41,6 +43,7 @@ struct ArchiveBrowserView: View {
                 HStack(spacing: 8) {
                     Text(url.lastPathComponent)
                         .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(palette.text)
                         .lineLimit(1)
                         .truncationMode(.middle)
 
@@ -55,7 +58,7 @@ struct ArchiveBrowserView: View {
                 HStack(spacing: 10) {
                     Text(model.headerSubtitle)
                         .font(.system(size: 12).monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryText)
 
                     if model.shouldShowInlineEncodingControl {
                         Menu {
@@ -79,7 +82,7 @@ struct ArchiveBrowserView: View {
                             }
                             .padding(.horizontal, 8)
                             .padding(.vertical, 2)
-                            .background(Color.accentColor.opacity(0.10), in: Capsule())
+                            .background(palette.accent.opacity(0.11), in: Capsule())
                         }
                         .menuStyle(.borderlessButton)
                         .fixedSize()
@@ -95,17 +98,18 @@ struct ArchiveBrowserView: View {
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryText)
                     TextField("搜索归档内文件…", text: $model.searchQuery)
                         .textFieldStyle(.plain)
                         .font(.callout)
+                        .foregroundStyle(palette.text)
                     if !model.searchQuery.isEmpty {
                         Button {
                             model.searchQuery = ""
                         } label: {
                             Image(systemName: "xmark.circle.fill")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(palette.secondaryText)
                         }
                         .buttonStyle(.plain)
                     }
@@ -113,10 +117,10 @@ struct ArchiveBrowserView: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
                 .frame(width: 196)
-                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .background(palette.subtleFill, in: RoundedRectangle(cornerRadius: QuickSuiteRadii.item, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(0.10), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: QuickSuiteRadii.item, style: .continuous)
+                        .strokeBorder(palette.border, lineWidth: 1)
                 )
             }
 
@@ -127,6 +131,7 @@ struct ArchiveBrowserView: View {
                     model.selectedEntryIDs.isEmpty ? "解压…" : "解压所选 (\(model.selectedEntryIDs.count))",
                     systemImage: "arrow.down.to.line"
                 )
+                .monospacedDigit()
             }
             .buttonStyle(QuickZipPrimaryPillButtonStyle())
             .disabled(!model.canExtract || isEngineBusy)
@@ -143,7 +148,7 @@ struct ArchiveBrowserView: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 13)
-        .background(Color(nsColor: .textBackgroundColor))
+        .background(palette.canvas)
     }
 
     private var archiveTable: some View {
@@ -157,13 +162,14 @@ struct ArchiveBrowserView: View {
 
                     Text(model.isSearching ? row.relativePath : row.displayName)
                         .font(.system(size: 13))
+                        .foregroundStyle(palette.text)
                         .lineLimit(1)
                         .truncationMode(.middle)
 
                     if row.isEncrypted {
                         Image(systemName: "lock.fill")
                             .font(.system(size: 10))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.secondaryText)
                     }
                 }
                 .frame(height: 24)
@@ -173,7 +179,7 @@ struct ArchiveBrowserView: View {
             TableColumn(L10n.text("table.column.size"), value: \.sortableSize) { row in
                 Text(row.sizeText)
                     .font(.system(size: 13).monospacedDigit())
-                    .foregroundStyle(row.kind == .directory ? .secondary : .primary)
+                    .foregroundStyle(row.kind == .directory ? palette.secondaryText : palette.text)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
             .width(min: 80, ideal: 104, max: 140)
@@ -181,12 +187,14 @@ struct ArchiveBrowserView: View {
             TableColumn(L10n.text("table.column.modified"), value: \.sortableDate) { row in
                 Text(row.modifiedText)
                     .font(.system(size: 13).monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryText)
                     .lineLimit(1)
             }
             .width(min: 140, ideal: 185, max: 240)
         }
         .tableStyle(.inset(alternatesRowBackgrounds: false))
+        .scrollContentBackground(.hidden)
+        .background(palette.canvas)
         .environment(\.defaultMinListRowHeight, 30)
         .contextMenu(forSelectionType: UInt64.self) { selected in
             if !selected.isEmpty {
@@ -216,14 +224,15 @@ struct ArchiveBrowserView: View {
             Spacer()
             Image(systemName: "doc.zipper")
                 .font(.system(size: 40, weight: .light))
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(palette.accent)
 
             Text(outputName)
                 .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(palette.text)
 
             Text(L10n.format("single_stream.subtitle", outputName))
                 .font(.callout)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(palette.secondaryText)
 
             Button(L10n.text("toolbar.extract")) {
                 model.presentExtractSheet(preferSelected: false)
@@ -235,7 +244,7 @@ struct ArchiveBrowserView: View {
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(nsColor: .textBackgroundColor))
+        .background(palette.canvas)
     }
 
     private func unsupportedOrErrorView(message: String) -> some View {
@@ -243,15 +252,15 @@ struct ArchiveBrowserView: View {
             Spacer()
             Image(systemName: "lock.doc")
                 .font(.system(size: 36, weight: .light))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(palette.secondaryText)
             Text(message)
                 .font(.callout)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(palette.secondaryText)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 400)
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(nsColor: .textBackgroundColor))
+        .background(palette.canvas)
     }
 }

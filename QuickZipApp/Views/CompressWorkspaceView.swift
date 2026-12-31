@@ -43,6 +43,32 @@ struct CompressWorkspaceView: View {
     @State private var isDropTargeted: Bool = false
     @State private var initializedFromDefaults: Bool = false
 
+    @Environment(\.quickSuitePalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var formatSegmentItems: [QuickSpringSegmentItem<WritableArchiveFormat>] {
+        [
+            QuickSpringSegmentItem(value: .zip, title: "ZIP（通用 / 支持加密）"),
+            QuickSpringSegmentItem(value: .sevenZip, title: "7z（高压缩比）"),
+            QuickSpringSegmentItem(value: .tarGz, title: "TAR.GZ（Unix 归档）"),
+        ]
+    }
+
+    private var levelSegmentItems: [QuickSpringSegmentItem<CompressionLevel>] {
+        [
+            QuickSpringSegmentItem(value: .fast, title: "快速"),
+            QuickSpringSegmentItem(value: .standard, title: "标准"),
+            QuickSpringSegmentItem(value: .high, title: "高压缩"),
+        ]
+    }
+
+    private var encryptionSegmentItems: [QuickSpringSegmentItem<ArchiveWriteEncryption>] {
+        [
+            QuickSpringSegmentItem(value: .aes256, title: "AES-256（强加密推荐）"),
+            QuickSpringSegmentItem(value: .zipCrypto, title: "ZipCrypto（兼容老旧系统）"),
+        ]
+    }
+
     private var totalInputBytes: UInt64 {
         entries.reduce(0) { $0 + $1.sizeBytes }
     }
@@ -109,9 +135,10 @@ struct CompressWorkspaceView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("快捷压缩")
                         .font(.system(size: 24, weight: .bold))
+                        .foregroundStyle(palette.text)
                     Text("支持 ZIP AES-256 加密、自定义分卷大小与原始体积实时估算")
                         .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryText)
                 }
                 Spacer()
 
@@ -185,7 +212,7 @@ struct CompressWorkspaceView: View {
                         baseName = ""
                     }
                     .buttonStyle(.borderless)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryText)
                     .font(.callout)
                 }
             }
@@ -198,13 +225,13 @@ struct CompressWorkspaceView: View {
                 VStack(spacing: 10) {
                     Image(systemName: "arrow.down.doc")
                         .font(.system(size: 28, weight: .light))
-                        .foregroundStyle(isDropTargeted ? Color.accentColor : Color.secondary)
+                        .foregroundStyle(isDropTargeted ? palette.accent : palette.secondaryText)
                     Text(isDropTargeted ? "松开即可加入压缩列表" : "将文件或文件夹拖放到此处，或点击右上角「添加文件…」")
                         .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryText)
                 }
                 .frame(maxWidth: .infinity, minHeight: 118)
-                .background(isDropTargeted ? Color.accentColor.opacity(0.06) : Color.clear)
+                .background(isDropTargeted ? palette.accent.opacity(0.06) : Color.clear)
             } else {
                 List(entries, selection: $selectedURLs) { entry in
                     HStack(spacing: 10) {
@@ -215,6 +242,7 @@ struct CompressWorkspaceView: View {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(entry.url.lastPathComponent)
                                 .font(.system(size: 13))
+                                .foregroundStyle(palette.text)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
 
@@ -229,21 +257,23 @@ struct CompressWorkspaceView: View {
                         Spacer()
                         Text(QuickZipByteFormat.string(entry.sizeBytes))
                             .font(.callout.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.secondaryText)
                     }
                     .padding(.vertical, 2)
                     .tag(entry.url)
                 }
                 .listStyle(.inset)
+                .scrollContentBackground(.hidden)
                 .frame(minHeight: 110, maxHeight: 185)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: QuickSuiteRadii.panel, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Color.accentColor.opacity(isDropTargeted ? 0.65 : 0), lineWidth: 2)
+            RoundedRectangle(cornerRadius: QuickSuiteRadii.panel, style: .continuous)
+                .strokeBorder(palette.accent.opacity(isDropTargeted ? 0.65 : 0), lineWidth: 2)
         )
         .quickZipCard()
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.14), value: isDropTargeted)
         .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
             handleDrop(providers)
         }
@@ -254,10 +284,11 @@ struct CompressWorkspaceView: View {
             HStack {
                 Label("输出与格式", systemImage: "slider.horizontal.3")
                     .font(.headline)
+                    .foregroundStyle(palette.text)
                 Spacer()
                 Text(finalFileNamePreview)
                     .font(.caption.monospaced())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryText)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
@@ -265,7 +296,7 @@ struct CompressWorkspaceView: View {
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 12) {
                 GridRow {
                     Text("压缩包名称")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryText)
                         .frame(width: 86, alignment: .trailing)
 
                     HStack(spacing: 8) {
@@ -283,66 +314,62 @@ struct CompressWorkspaceView: View {
 
                         Text(format.fileExtension)
                             .font(.callout.monospaced().weight(.medium))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.secondaryText)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 4)
-                            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .background(palette.subtleFill, in: RoundedRectangle(cornerRadius: QuickSuiteRadii.item, style: .continuous))
                     }
                 }
 
                 GridRow {
                     Text("归档格式")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryText)
                         .frame(width: 86, alignment: .trailing)
 
-                    Picker("", selection: $format) {
-                        Text("ZIP（最通用 / 支持加密）").tag(WritableArchiveFormat.zip)
-                        Text("7z（高压缩比）").tag(WritableArchiveFormat.sevenZip)
-                        Text("TAR.GZ（Unix 归档）").tag(WritableArchiveFormat.tarGz)
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
+                    QuickSpringSegmentedControl(
+                        items: formatSegmentItems,
+                        selection: $format,
+                        expandFullWidth: true
+                    )
                 }
 
                 GridRow {
                     Text("压缩级别")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryText)
                         .frame(width: 86, alignment: .trailing)
 
                     VStack(alignment: .leading, spacing: 4) {
-                        Picker("", selection: $compressionLevel) {
-                            Text("快速").tag(CompressionLevel.fast)
-                            Text("标准").tag(CompressionLevel.standard)
-                            Text("高压缩").tag(CompressionLevel.high)
-                        }
-                        .labelsHidden()
-                        .pickerStyle(.segmented)
+                        QuickSpringSegmentedControl(
+                            items: levelSegmentItems,
+                            selection: $compressionLevel,
+                            expandFullWidth: true
+                        )
 
                         Text(L10n.compressionLevelHelp(compressionLevel))
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.secondaryText)
                     }
                 }
 
                 GridRow {
                     Text("保存到")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryText)
                         .frame(width: 86, alignment: .trailing)
 
                     HStack(spacing: 8) {
                         HStack(spacing: 6) {
                             Image(systemName: "folder.fill")
-                                .foregroundStyle(destinationURL != nil ? Color.accentColor : Color.secondary)
+                                .foregroundStyle(destinationURL != nil ? palette.accent : palette.secondaryText)
                             Text(destinationURL?.path ?? "未选择保存目录…")
                                 .font(.callout)
-                                .foregroundStyle(destinationURL != nil ? .primary : .secondary)
+                                .foregroundStyle(destinationURL != nil ? palette.text : palette.secondaryText)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                         }
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .background(palette.subtleFill, in: RoundedRectangle(cornerRadius: QuickSuiteRadii.item, style: .continuous))
 
                         Button("选择…") {
                             chooseDestination()
@@ -365,6 +392,7 @@ struct CompressWorkspaceView: View {
         VStack(alignment: .leading, spacing: 14) {
             Label("密码保护与分卷大小", systemImage: "lock.shield")
                 .font(.headline)
+                .foregroundStyle(palette.text)
 
             // Password section
             VStack(alignment: .leading, spacing: 10) {
@@ -386,20 +414,19 @@ struct CompressWorkspaceView: View {
                     Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 10) {
                         GridRow {
                             Text("加密算法")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(palette.secondaryText)
                                 .frame(width: 86, alignment: .trailing)
 
-                            Picker("", selection: $encryptionKind) {
-                                Text("AES-256（强加密推荐）").tag(ArchiveWriteEncryption.aes256)
-                                Text("ZipCrypto（兼容老旧系统）").tag(ArchiveWriteEncryption.zipCrypto)
-                            }
-                            .labelsHidden()
-                            .pickerStyle(.segmented)
+                            QuickSpringSegmentedControl(
+                                items: encryptionSegmentItems,
+                                selection: $encryptionKind,
+                                expandFullWidth: true
+                            )
                         }
 
                         GridRow {
                             Text("加密密码")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(palette.secondaryText)
                                 .frame(width: 86, alignment: .trailing)
 
                             HStack(spacing: 8) {
@@ -435,7 +462,7 @@ struct CompressWorkspaceView: View {
 
                         GridRow {
                             Text("确认密码")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(palette.secondaryText)
                                 .frame(width: 86, alignment: .trailing)
 
                             Group {
@@ -451,13 +478,13 @@ struct CompressWorkspaceView: View {
                 }
             }
 
-            Divider()
+            Rectangle().fill(palette.divider).frame(height: 1)
 
             // Split volume size section
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 10) {
                 GridRow {
                     Text("分卷大小")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryText)
                         .frame(width: 86, alignment: .trailing)
 
                     HStack(spacing: 10) {
@@ -476,7 +503,7 @@ struct CompressWorkspaceView: View {
                                     .frame(width: 84)
                                     .monospacedDigit()
                                 Text("MB")
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(palette.secondaryText)
                             }
                         }
 
@@ -495,10 +522,10 @@ struct CompressWorkspaceView: View {
             if let reason = validationReason {
                 HStack(spacing: 6) {
                     Image(systemName: "info.circle")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryText)
                     Text(reason)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryText)
                 }
                 .padding(.top, 2)
             }

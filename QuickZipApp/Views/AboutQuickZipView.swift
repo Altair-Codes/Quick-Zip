@@ -3,9 +3,10 @@ import SwiftUI
 
 struct AboutQuickZipView: View {
     @State private var showLicenses = false
+    @Environment(\.quickSuitePalette) private var palette
 
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.2.0"
     }
 
     private var engineVersions: EngineVersions {
@@ -29,21 +30,22 @@ struct AboutQuickZipView: View {
             VStack(spacing: 4) {
                 Text(L10n.text("app.name"))
                     .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(palette.text)
                 Text("v\(appVersion)")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 12).monospacedDigit())
+                    .foregroundStyle(palette.secondaryText)
             }
 
             Text(L10n.text("about.tagline"))
                 .font(.system(size: 12))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(palette.secondaryText)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 320)
 
             VStack(spacing: 3) {
                 Text("\(engineVersions.libarchive) · liblzma \(engineVersions.liblzma)")
                     .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryText)
             }
             .padding(.top, 2)
 
@@ -51,20 +53,22 @@ struct AboutQuickZipView: View {
                 ScrollView {
                     Text(licenseText)
                         .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundStyle(palette.text)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(8)
                 }
                 .frame(height: 170)
-                .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
+                .background(palette.subtleFill, in: RoundedRectangle(cornerRadius: QuickSuiteRadii.item, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 6)
-                        .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: QuickSuiteRadii.item, style: .continuous)
+                        .strokeBorder(palette.border, lineWidth: 1)
                 )
             }
             .frame(width: 380)
         }
         .padding(24)
         .frame(minWidth: 420)
+        .background(palette.canvas)
     }
 }

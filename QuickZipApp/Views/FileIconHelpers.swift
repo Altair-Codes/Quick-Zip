@@ -45,21 +45,23 @@ final class SystemIconCache {
 struct ArchiveFormatBadgeIcon: View {
     let format: ArchiveFormat
 
+    @Environment(\.quickSuitePalette) private var palette
+
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(Color(nsColor: .controlBackgroundColor))
+            RoundedRectangle(cornerRadius: QuickSuiteRadii.item, style: .continuous)
+                .fill(palette.subtleFill)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(0.16), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: QuickSuiteRadii.item, style: .continuous)
+                        .strokeBorder(palette.border, lineWidth: 1)
                 )
             VStack(spacing: 2) {
                 Image(systemName: "doc.zipper")
                     .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.accent)
                 Text(shortBadgeText)
                     .font(.system(size: 10, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.primary.opacity(0.85))
+                    .foregroundStyle(palette.text.opacity(0.88))
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
             }

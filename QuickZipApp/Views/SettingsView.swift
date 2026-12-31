@@ -5,13 +5,18 @@ import SwiftUI
 struct SettingsView: View {
     @Bindable var settings: QuickZipSettingsStore
     @Bindable var updateManager: QuickZipUpdateManager
+    @Bindable var themeStore: QuickSuiteThemeStore
+    let effectiveColorScheme: ColorScheme
 
     @State private var newKeychainPassword: String = ""
     @State private var showKeychainPasswordEditor: Bool = false
     @State private var showLicenses: Bool = false
 
+    @Environment(\.quickSuitePalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.1"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.2.0"
     }
 
     private var engineVersions: EngineVersions {
@@ -26,15 +31,45 @@ struct SettingsView: View {
         return "libarchive \(engineVersions.libarchive) (BSD-2-Clause)\nXZ Utils / liblzma \(engineVersions.liblzma) (0BSD / Public Domain)"
     }
 
+    private var appearanceModeItems: [QuickSpringSegmentItem<QuickSuiteAppearanceMode>] {
+        QuickSuiteAppearanceMode.allCases.map {
+            QuickSpringSegmentItem(value: $0, title: $0.displayTitle, systemImage: $0.systemImage)
+        }
+    }
+
+    private var formatSegmentItems: [QuickSpringSegmentItem<WritableArchiveFormat>] {
+        [
+            QuickSpringSegmentItem(value: .zip, title: "ZIP"),
+            QuickSpringSegmentItem(value: .sevenZip, title: "7z"),
+            QuickSpringSegmentItem(value: .tarGz, title: "TAR.GZ"),
+        ]
+    }
+
+    private var levelSegmentItems: [QuickSpringSegmentItem<CompressionLevel>] {
+        [
+            QuickSpringSegmentItem(value: .fast, title: "快速"),
+            QuickSpringSegmentItem(value: .standard, title: "标准"),
+            QuickSpringSegmentItem(value: .high, title: "高压缩"),
+        ]
+    }
+
+    private var encryptionSegmentItems: [QuickSpringSegmentItem<ArchiveWriteEncryption>] {
+        [
+            QuickSpringSegmentItem(value: .aes256, title: "AES-256（推荐）"),
+            QuickSpringSegmentItem(value: .zipCrypto, title: "ZipCrypto（兼容）"),
+        ]
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("设置")
                         .font(.system(size: 24, weight: .bold))
-                    Text("后台静默运行、默认压缩与密码策略、分卷大小及安全预算")
+                        .foregroundStyle(palette.text)
+                    Text("主题色板、后台静默运行、默认压缩与密码策略及安全预算")
                         .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryText)
                 }
                 Spacer()
                 QuickZipStatusPill(
@@ -48,6 +83,7 @@ struct SettingsView: View {
 
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 14) {
+                    appearanceThemeCard
                     backgroundAndDisplayCard
                     compressionDefaultsCard
                     extractionAndSafetyCard
@@ -61,6 +97,147 @@ struct SettingsView: View {
         }
     }
 
+    // MARK: - 0. Dual-Mode Appearance & Natural Palettes
+
+    private var appearanceThemeCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 12) {
+                Label("外观与主题色板", systemImage: "paintpalette")
+                    .font(.headline)
+                    .foregroundStyle(palette.text)
+                Spacer()
+                QuickSpringSegmentedControl(
+                    items: appearanceModeItems,
+                    selection: Binding(
+                        get: { themeStore.appearanceMode },
+                        set: { themeStore.appearanceMode = $0 }
+                    )
+                )
+            }
+
+            LazyVGrid(
+                columns: [
+                    GridItem(.flexible(), spacing: 12),
+                    GridItem(.flexible(), spacing: 12),
+                ],
+                spacing: 12
+            ) {
+                ForEach(QuickSuiteThemePreset.allCases) { preset in
+                    themePresetCard(preset)
+                }
+            }
+
+            Text("提示：也可单击顶栏右上角太阳/月亮按钮秒切白日或夜晚，右键恢复跟随系统。")
+                .font(.caption)
+                .foregroundStyle(palette.secondaryText)
+        }
+        .padding(16)
+        .quickZipCard()
+    }
+
+    private func themePresetCard(_ preset: QuickSuiteThemePreset) -> some View {
+        let isSelected = themeStore.preset == preset
+        let light = preset.palette(isDark: false)
+        let dark = preset.palette(isDark: true)
+
+        return Button {
+            guard themeStore.preset != preset else { return }
+            withAnimation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0.14)) {
+                themeStore.preset = preset
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: 10) {
+                // Split dual preview: left half Light, right half Dark
+                HStack(spacing: 0) {
+                    dualPaletteSwatchHalf(light, label: "日", alignment: .leading)
+                    dualPaletteSwatchHalf(dark, label: "夜", alignment: .trailing)
+                }
+                .frame(height: 54)
+                .clipShape(RoundedRectangle(cornerRadius: QuickSuiteRadii.item, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: QuickSuiteRadii.item, style: .continuous)
+                        .strokeBorder(palette.border, lineWidth: 1)
+                )
+
+                HStack(alignment: .center, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(preset.displayName)
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundStyle(palette.text)
+                            if preset == .classic {
+                                Text("默认")
+                                    .font(.system(size: 10, weight: .medium))
+                                    .foregroundStyle(palette.secondaryText)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 1.5)
+                                    .background(palette.subtleFill, in: Capsule())
+                            }
+                        }
+                        Text(preset.subtitle)
+                            .font(.caption)
+                            .foregroundStyle(palette.secondaryText)
+                            .lineLimit(1)
+                    }
+
+                    Spacer(minLength: 0)
+
+                    if isSelected {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(palette.accent)
+                            .transition(reduceMotion ? .identity : .scale.combined(with: .opacity))
+                    } else {
+                        Circle()
+                            .strokeBorder(palette.border, lineWidth: 1.25)
+                            .frame(width: 16, height: 16)
+                    }
+                }
+            }
+            .padding(10)
+            .background(
+                RoundedRectangle(cornerRadius: QuickSuiteRadii.panel - 1, style: .continuous)
+                    .fill(isSelected ? palette.accent.opacity(effectiveColorScheme == .dark ? 0.12 : 0.06) : palette.subtleFill)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: QuickSuiteRadii.panel - 1, style: .continuous)
+                    .strokeBorder(isSelected ? palette.accent : palette.border, lineWidth: isSelected ? 1.8 : 1)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: QuickSuiteRadii.panel - 1, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private func dualPaletteSwatchHalf(_ p: QuickSuitePalette, label: String, alignment: Alignment) -> some View {
+        ZStack(alignment: alignment) {
+            p.canvas
+            VStack(alignment: alignment == .leading ? .leading : .trailing, spacing: 5) {
+                HStack(spacing: 4) {
+                    Circle()
+                        .fill(p.accent)
+                        .frame(width: 8, height: 8)
+                    RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                        .fill(p.text.opacity(0.82))
+                        .frame(width: 34, height: 4.5)
+                }
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .fill(p.surface)
+                    .frame(height: 16)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 2, style: .continuous)
+                            .fill(p.text.opacity(0.28))
+                            .frame(height: 3.5)
+                            .padding(.horizontal, 6),
+                        alignment: .leading
+                    )
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 8)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
     // MARK: - 1. Background & Display
 
     private var backgroundAndDisplayCard: some View {
@@ -68,6 +245,7 @@ struct SettingsView: View {
             HStack {
                 Label("后台静默与外观显示", systemImage: "menubar.rectangle")
                     .font(.headline)
+                    .foregroundStyle(palette.text)
                 Spacer()
                 QuickZipStatusPill(
                     text: settings.preferences.showInDock ? "标准前台模式" : "后台静默模式",
@@ -115,7 +293,7 @@ struct SettingsView: View {
                     systemImage: "info.circle"
                 )
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(palette.secondaryText)
             }
         }
         .padding(16)
@@ -129,6 +307,7 @@ struct SettingsView: View {
             HStack {
                 Label("压缩默认项、密码与分卷大小", systemImage: "lock.doc")
                     .font(.headline)
+                    .foregroundStyle(palette.text)
                 Spacer()
                 QuickZipStatusPill(
                     text: "\(settings.defaultFormat.fileExtension.uppercased()) · \(settings.preferences.defaultSplitPreset.displayTitle)",
@@ -139,60 +318,55 @@ struct SettingsView: View {
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 12) {
                 GridRow {
                     Text("默认格式")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryText)
                         .frame(width: 112, alignment: .trailing)
 
-                    Picker("", selection: Binding(
-                        get: { settings.defaultFormat },
-                        set: { settings.preferences.defaultFormatRaw = $0.rawValue; settings.persistPreferences() }
-                    )) {
-                        Text("ZIP").tag(WritableArchiveFormat.zip)
-                        Text("7z").tag(WritableArchiveFormat.sevenZip)
-                        Text("TAR.GZ").tag(WritableArchiveFormat.tarGz)
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
+                    QuickSpringSegmentedControl(
+                        items: formatSegmentItems,
+                        selection: Binding(
+                            get: { settings.defaultFormat },
+                            set: { settings.preferences.defaultFormatRaw = $0.rawValue; settings.persistPreferences() }
+                        ),
+                        expandFullWidth: true
+                    )
                     .frame(maxWidth: 320)
                 }
 
                 GridRow {
                     Text("默认压缩级别")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryText)
                         .frame(width: 112, alignment: .trailing)
 
-                    Picker("", selection: Binding(
-                        get: { settings.defaultCompressionLevel },
-                        set: { settings.preferences.defaultLevelRaw = $0.rawValue; settings.persistPreferences() }
-                    )) {
-                        Text("快速").tag(CompressionLevel.fast)
-                        Text("标准").tag(CompressionLevel.standard)
-                        Text("高压缩").tag(CompressionLevel.high)
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
+                    QuickSpringSegmentedControl(
+                        items: levelSegmentItems,
+                        selection: Binding(
+                            get: { settings.defaultCompressionLevel },
+                            set: { settings.preferences.defaultLevelRaw = $0.rawValue; settings.persistPreferences() }
+                        ),
+                        expandFullWidth: true
+                    )
                     .frame(maxWidth: 320)
                 }
 
                 GridRow {
                     Text("默认加密算法")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryText)
                         .frame(width: 112, alignment: .trailing)
 
-                    Picker("", selection: Binding(
-                        get: { settings.defaultEncryption },
-                        set: { settings.preferences.defaultEncryptionRaw = $0.rawValue; settings.persistPreferences() }
-                    )) {
-                        Text("AES-256（推荐）").tag(ArchiveWriteEncryption.aes256)
-                        Text("ZipCrypto（兼容）").tag(ArchiveWriteEncryption.zipCrypto)
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
+                    QuickSpringSegmentedControl(
+                        items: encryptionSegmentItems,
+                        selection: Binding(
+                            get: { settings.defaultEncryption },
+                            set: { settings.preferences.defaultEncryptionRaw = $0.rawValue; settings.persistPreferences() }
+                        ),
+                        expandFullWidth: true
+                    )
                     .frame(maxWidth: 320)
                 }
 
                 GridRow {
                     Text("右键压缩密码")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryText)
                         .frame(width: 112, alignment: .trailing)
 
                     Picker("", selection: Binding(
@@ -209,7 +383,7 @@ struct SettingsView: View {
 
                 GridRow {
                     Text("默认分卷大小")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryText)
                         .frame(width: 112, alignment: .trailing)
 
                     HStack(spacing: 10) {
@@ -233,24 +407,25 @@ struct SettingsView: View {
                             .frame(width: 82)
                             .monospacedDigit()
                             Text("MB")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(palette.secondaryText)
                         }
                     }
                 }
             }
 
-            Divider()
+            Rectangle().fill(palette.divider).frame(height: 1)
 
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("钥匙串默认压缩密码")
                             .font(.callout.weight(.medium))
+                            .foregroundStyle(palette.text)
                         Text(settings.hasSavedKeychainPassword
                              ? "已安全保存在 macOS 钥匙串中（绝不明文写入配置文件）。"
                              : "可预设一个常用加密密码供右键一键加密压缩或工作台快速填入。")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.secondaryText)
                     }
                     Spacer()
 
@@ -284,7 +459,7 @@ struct SettingsView: View {
                 }
             }
 
-            Divider()
+            Rectangle().fill(palette.divider).frame(height: 1)
 
             HStack(spacing: 24) {
                 Toggle("新建压缩包默认勾选使用密码", isOn: Binding(
@@ -309,6 +484,7 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 14) {
             Label("解压行为与大文件安全预算", systemImage: "shield.lefthalf.filled")
                 .font(.headline)
+                .foregroundStyle(palette.text)
 
             Grid(alignment: .leading, horizontalSpacing: 28, verticalSpacing: 10) {
                 GridRow {
@@ -340,12 +516,12 @@ struct SettingsView: View {
                 }
             }
 
-            Divider()
+            Rectangle().fill(palette.divider).frame(height: 1)
 
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 10) {
                 GridRow {
                     Text("解码内存上限")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryText)
                         .frame(width: 112, alignment: .trailing)
 
                     HStack(spacing: 12) {
@@ -363,13 +539,13 @@ struct SettingsView: View {
 
                         Text("在分配超大 LZMA/PPMd 字典前拦截异常高内存压缩包")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.secondaryText)
                     }
                 }
 
                 GridRow {
                     Text("单次展开上限")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryText)
                         .frame(width: 112, alignment: .trailing)
 
                     HStack(spacing: 12) {
@@ -387,7 +563,7 @@ struct SettingsView: View {
 
                         Text("防范压缩炸弹写满磁盘，配合原子防覆盖提交保障文件安全")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.secondaryText)
                     }
                 }
             }
@@ -403,6 +579,7 @@ struct SettingsView: View {
             HStack {
                 Label("应用内更新（GitHub Releases）", systemImage: "arrow.down.circle")
                     .font(.headline)
+                    .foregroundStyle(palette.text)
                 Spacer()
                 QuickZipStatusPill(
                     text: "v\(updateManager.currentVersion) (Build \(updateManager.currentBuild) · \(updateManager.currentArch))",
@@ -412,14 +589,14 @@ struct SettingsView: View {
 
             Text("更新源：https://github.com/\(QuickZipUpdateConstants.repositoryOwner)/\(QuickZipUpdateConstants.repositoryName)/releases（压缩/解压核心全程离线，仅检查更新时请求 GitHub）")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(palette.secondaryText)
 
             switch updateManager.phase {
             case .idle:
                 if let checked = updateManager.lastCheckedAt {
                     Text("上次检查：\(checked.formatted(date: .abbreviated, time: .shortened))")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(palette.secondaryText)
                 }
             case .checking:
                 HStack(spacing: 8) {
@@ -429,17 +606,17 @@ struct SettingsView: View {
                 }
             case let .upToDate(ver):
                 Label("当前已安装最新版本（v\(ver)）。", systemImage: "checkmark.seal.fill")
-                    .font(.callout)
+                    .font(.callout.monospacedDigit())
                     .foregroundStyle(.green)
             case let .available(manifest, asset):
                 VStack(alignment: .leading, spacing: 8) {
                     Text("发现新版本 v\(manifest.version) (Build \(manifest.build)) · \(QuickZipByteFormat.string(asset.sizeBytes))")
-                        .font(.callout.weight(.semibold))
-                        .foregroundStyle(Color.accentColor)
+                        .font(.callout.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(palette.accent)
                     if !manifest.releaseNotes.isEmpty {
                         Text(manifest.releaseNotes)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.secondaryText)
                             .lineLimit(4)
                     }
                     HStack(spacing: 10) {
@@ -503,10 +680,11 @@ struct SettingsView: View {
                     .frame(width: 44, height: 44)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("快捷压缩 · QuickZip v\(appVersion)")
-                        .font(.headline)
+                        .font(.headline.monospacedDigit())
+                        .foregroundStyle(palette.text)
                     Text("\(engineVersions.libarchive) · liblzma \(engineVersions.liblzma) · 零 Homebrew 依赖 · 纯离线")
                         .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryText)
                 }
                 Spacer()
             }
@@ -515,15 +693,16 @@ struct SettingsView: View {
                 ScrollView {
                     Text(licenseText)
                         .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundStyle(palette.text)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(10)
                 }
                 .frame(height: 150)
-                .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .background(palette.canvas, in: RoundedRectangle(cornerRadius: QuickSuiteRadii.item, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(0.10), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: QuickSuiteRadii.item, style: .continuous)
+                        .strokeBorder(palette.border, lineWidth: 1)
                 )
             }
         }

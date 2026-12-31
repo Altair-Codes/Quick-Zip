@@ -4,6 +4,7 @@ import SwiftUI
 /// Right-click Finder Extension & QuickExtensions bidirectional linkage hub.
 struct IntegrationHubView: View {
     @Bindable var settings: QuickZipSettingsStore
+    @Environment(\.quickSuitePalette) private var palette
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -11,9 +12,10 @@ struct IntegrationHubView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("右键与联动")
                         .font(.system(size: 24, weight: .bold))
+                        .foregroundStyle(palette.text)
                     Text("管理 Finder 鼠标右键压缩/解压扩展，并与「快捷扩展 · QuickExtensions」深度协同")
                         .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryText)
                 }
                 Spacer()
                 Button {
@@ -50,6 +52,7 @@ struct IntegrationHubView: View {
             HStack(spacing: 10) {
                 Label("快捷扩展（QuickExtensions）双向联动", systemImage: "link.circle.fill")
                     .font(.headline)
+                    .foregroundStyle(palette.text)
                 Spacer()
                 if qe.isInstalled && qe.isLinkageEnabledInQuickExtensions {
                     QuickZipStatusPill(text: "已安装 · 联动已开启", tone: .green)
@@ -65,7 +68,7 @@ struct IntegrationHubView: View {
                      ? "已检测到本机安装了「快捷扩展」并已启用快捷压缩动作组。右键菜单将通过 quickzip:// 协议静默唤起快捷压缩后台执行；在「智能防重」模式下，快捷压缩自带 Finder 扩展会自动让位，避免 Finder 出现两份重复菜单。"
                      : "已检测到本机安装了「快捷扩展」（\(qe.appPath ?? "")）。你可以在快捷扩展的「右键动作」页启用「快捷压缩 / 解压」，实现统一右键管理与后台静默执行。")
                     .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryText)
 
                 HStack(spacing: 10) {
                     Button("打开快捷扩展…") {
@@ -75,12 +78,12 @@ struct IntegrationHubView: View {
 
                     Text("协议接口：quickzip://action")
                         .font(.caption.monospaced())
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(palette.tertiaryText)
                 }
             } else {
                 Text("快捷压缩已内建完整的 quickzip:// 联动协议。即使未安装「快捷扩展」，你也可以直接启用下方的「快捷压缩自带 Finder 扩展」获得同样的鼠标右键压缩与解压能力。")
                     .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryText)
 
                 HStack(spacing: 10) {
                     Button("了解 / 获取快捷扩展…") {
@@ -99,6 +102,7 @@ struct IntegrationHubView: View {
             HStack {
                 Label("快捷压缩自带 Finder 右键扩展", systemImage: "cursorarrow.click.2")
                     .font(.headline)
+                    .foregroundStyle(palette.text)
                 Spacer()
                 if settings.finderExtensionEnabled == true {
                     QuickZipStatusPill(text: "系统扩展已开启", tone: .green)
@@ -110,7 +114,7 @@ struct IntegrationHubView: View {
             Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 12) {
                 GridRow {
                     Text("工作模式")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryText)
                         .frame(width: 82, alignment: .trailing)
 
                     Picker("", selection: Binding(
@@ -126,7 +130,7 @@ struct IntegrationHubView: View {
 
                 GridRow {
                     Text("作用范围")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryText)
                         .frame(width: 82, alignment: .trailing)
 
                     Picker("", selection: Binding(
@@ -156,7 +160,7 @@ struct IntegrationHubView: View {
 
                 Text("在「登录项与扩展 → Finder 扩展」中勾选「快捷压缩右键扩展」即可生效")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryText)
             }
         }
         .padding(16)
@@ -168,6 +172,7 @@ struct IntegrationHubView: View {
             HStack {
                 Label("右键菜单动作配置", systemImage: "list.bullet.rectangle")
                     .font(.headline)
+                    .foregroundStyle(palette.text)
                 Spacer()
                 Button("前往配置默认密码与分卷大小…") {
                     settings.selectedSection = .settings
@@ -186,7 +191,7 @@ struct IntegrationHubView: View {
                         set: { settings.preferences.menuActions.compressHere = $0; settings.persistPreferences() }
                     )
                 )
-                Divider().padding(.leading, 40)
+                Rectangle().fill(palette.divider).frame(height: 1).padding(.leading, 40)
                 actionToggleRow(
                     title: "压缩到其他文件夹…",
                     subtitle: "选择目标文件夹后立即执行后台压缩",
@@ -196,7 +201,7 @@ struct IntegrationHubView: View {
                         set: { settings.preferences.menuActions.compressToFolder = $0; settings.persistPreferences() }
                     )
                 )
-                Divider().padding(.leading, 40)
+                Rectangle().fill(palette.divider).frame(height: 1).padding(.leading, 40)
                 actionToggleRow(
                     title: "自定义压缩（密码 / 分卷）…",
                     subtitle: "打开快捷压缩工作台并预填所选文件，自由配置加密与分卷大小",
@@ -206,7 +211,7 @@ struct IntegrationHubView: View {
                         set: { settings.preferences.menuActions.compressCustom = $0; settings.persistPreferences() }
                     )
                 )
-                Divider().padding(.leading, 40)
+                Rectangle().fill(palette.divider).frame(height: 1).padding(.leading, 40)
                 actionToggleRow(
                     title: "解压到当前文件夹",
                     subtitle: "智能防套娃直接解压到当前目录，遇加密包自动弹密码框",
@@ -216,7 +221,7 @@ struct IntegrationHubView: View {
                         set: { settings.preferences.menuActions.extractHere = $0; settings.persistPreferences() }
                     )
                 )
-                Divider().padding(.leading, 40)
+                Rectangle().fill(palette.divider).frame(height: 1).padding(.leading, 40)
                 actionToggleRow(
                     title: "解压到同名文件夹",
                     subtitle: "为压缩包创建同名子文件夹并在其中安全解压，不污染当前目录",
@@ -226,7 +231,7 @@ struct IntegrationHubView: View {
                         set: { settings.preferences.menuActions.extractToSubfolder = $0; settings.persistPreferences() }
                     )
                 )
-                Divider().padding(.leading, 40)
+                Rectangle().fill(palette.divider).frame(height: 1).padding(.leading, 40)
                 actionToggleRow(
                     title: "解压到其他文件夹…",
                     subtitle: "选择任意目标目录后执行解压",
@@ -236,7 +241,7 @@ struct IntegrationHubView: View {
                         set: { settings.preferences.menuActions.extractToFolder = $0; settings.persistPreferences() }
                     )
                 )
-                Divider().padding(.leading, 40)
+                Rectangle().fill(palette.divider).frame(height: 1).padding(.leading, 40)
                 actionToggleRow(
                     title: "在快捷压缩中浏览",
                     subtitle: "打开主窗口预览包内文件树、搜索并按需选择性解压",
@@ -256,16 +261,17 @@ struct IntegrationHubView: View {
         HStack(spacing: 12) {
             Image(systemName: icon)
                 .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(palette.accent)
                 .frame(width: 24, height: 24)
-                .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .background(palette.accent.opacity(0.11), in: RoundedRectangle(cornerRadius: QuickSuiteRadii.sm, style: .continuous))
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.callout.weight(.medium))
+                    .foregroundStyle(palette.text)
                 Text(subtitle)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryText)
             }
 
             Spacer()

@@ -27,7 +27,7 @@ struct BottomStatusBarHostView: View {
     }
 }
 
-/// Fixed 48 pt bottom status bar reserving space so the Liquid Glass task capsule never covers table rows.
+/// Fixed 48 pt bottom status bar (when browsing) or floating bottom-centered Dynamic Island container.
 struct BottomStatusBarView: View {
     let windowID: UUID
     let visibleItemCount: Int
@@ -39,17 +39,23 @@ struct BottomStatusBarView: View {
     let onCancelTask: () -> Void
     let onDismissCapsule: () -> Void
 
+    @Environment(\.quickSuitePalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        if hasOpenArchive || capsuleState != nil || isOtherWindowBusy {
+        if hasOpenArchive {
             VStack(spacing: 0) {
-                Divider()
-                HStack(spacing: 12) {
-                    leftStatusSummary
-                    Spacer(minLength: 8)
+                Rectangle()
+                    .fill(palette.divider)
+                    .frame(height: 1)
+                ZStack {
+                    HStack {
+                        leftStatusSummary
+                        Spacer(minLength: 8)
+                    }
+
                     if let capsuleState {
                         TaskStatusCapsuleView(
                             state: capsuleState,
@@ -63,20 +69,43 @@ struct BottomStatusBarView: View {
                     } else if isOtherWindowBusy {
                         Label(L10n.text("status.other_window_busy"), systemImage: "hourglass")
                             .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.white.opacity(0.85))
+                            .padding(.horizontal, 14)
+                            .frame(height: 34)
+                            .quickZipDynamicIsland()
+                            .transition(capsuleTransition)
                     }
                 }
-                .padding(.leading, 20)
-                .padding(.trailing, 14)
+                .padding(.horizontal, 18)
                 .frame(height: 48)
-                .background(Color(nsColor: .textBackgroundColor))
+                .background(palette.canvas)
                 .animation(
-                    reduceMotion ? nil : (capsuleState != nil
-                        ? .spring(duration: 0.22, bounce: 0.08)
-                        : .easeOut(duration: 0.14)),
+                    reduceMotion ? nil : .spring(duration: 0.42, bounce: 0.22),
                     value: capsuleState?.id
                 )
             }
+        } else if let capsuleState {
+            TaskStatusCapsuleView(
+                state: capsuleState,
+                reduceTransparency: reduceTransparency,
+                highContrast: contrast == .increased,
+                reduceMotion: reduceMotion,
+                onCancel: onCancelTask,
+                onDismiss: onDismissCapsule
+            )
+            .transition(capsuleTransition)
+            .animation(
+                reduceMotion ? nil : .spring(duration: 0.42, bounce: 0.22),
+                value: capsuleState.id
+            )
+        } else if isOtherWindowBusy {
+            Label(L10n.text("status.other_window_busy"), systemImage: "hourglass")
+                .font(.system(size: 12))
+                .foregroundStyle(Color.white.opacity(0.88))
+                .padding(.horizontal, 14)
+                .frame(height: 34)
+                .quickZipDynamicIsland()
+                .transition(capsuleTransition)
         }
     }
 
@@ -85,8 +114,8 @@ struct BottomStatusBarView: View {
             return .identity
         }
         return .asymmetric(
-            insertion: .opacity.combined(with: .offset(y: 4)),
-            removal: .opacity
+            insertion: .scale(scale: 0.90).combined(with: .opacity).combined(with: .offset(y: 10)),
+            removal: .scale(scale: 0.94).combined(with: .opacity)
         )
     }
 
@@ -96,22 +125,20 @@ struct BottomStatusBarView: View {
             HStack(spacing: 10) {
                 Text(countLabel)
                     .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryText)
                     .monospacedDigit()
 
                 if selectedCount > 0 {
                     Rectangle()
-                        .fill(Color.secondary.opacity(0.3))
+                        .fill(palette.divider)
                         .frame(width: 1, height: 12)
 
                     Text(L10n.format("status.selected_count", Int64(selectedCount)))
                         .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryText)
                         .monospacedDigit()
                 }
             }
-        } else {
-            EmptyView()
         }
     }
 
@@ -126,8 +153,8 @@ struct BottomStatusBarView: View {
     }
 }
 
-/// The single custom Liquid Glass surface in the app (macOS 26+ when transparency is enabled);
-/// cleanly falls back to opaque semantic surface on macOS 14–15, Reduce Transparency, or Increase Contrast.
+/// Deep-ink Dynamic Island Liquid Glass task capsule shared harmoniously with status toasts.
+/// Adapts to Reduce Transparency and Increase Contrast automatically.
 struct TaskStatusCapsuleView: View {
     let state: TaskCapsuleState
     let reduceTransparency: Bool
@@ -136,11 +163,14 @@ struct TaskStatusCapsuleView: View {
     let onCancel: () -> Void
     let onDismiss: () -> Void
 
+    @Environment(\.quickSuitePalette) private var palette
+
     var body: some View {
         capsuleContent
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 14)
             .frame(height: 36)
-            .modifier(CapsuleGlassSurfaceModifier(useLiquidGlass: !reduceTransparency && !highContrast))
+            .quickZipDynamicIsland()
+            .animation(reduceMotion ? nil : .spring(duration: 0.42, bounce: 0.22), value: state.phase)
             .accessibilityElement(children: .contain)
             .accessibilityLabel(accessibilityAnnouncement)
     }
@@ -152,40 +182,49 @@ struct TaskStatusCapsuleView: View {
             HStack(spacing: 10) {
                 Image(systemName: state.kind == .extract ? "arrow.down.to.line" : "archivebox")
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Color.white.opacity(0.92))
 
                 Text(phaseLabel)
                     .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.95))
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
 
                 if state.phase == .running, let fraction = state.fractionCompleted {
-                    ProgressBarTrack(fraction: fraction, reduceMotion: reduceMotion)
-                        .frame(minWidth: 56, idealWidth: 132, maxWidth: 164, maxHeight: 6)
+                    ProgressBarTrack(fraction: fraction, tint: palette.accent, reduceMotion: reduceMotion)
+                        .frame(minWidth: 56, idealWidth: 128, maxWidth: 156, maxHeight: 5.5)
 
                     Text("\(Int((fraction * 100).rounded()))%")
                         .font(.system(size: 12).monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.white.opacity(0.78))
                         .fixedSize(horizontal: true, vertical: false)
                 } else if state.phase == .running || state.phase == .preparing || state.phase == .finalizing {
                     if !reduceMotion {
                         ProgressView()
                             .controlSize(.small)
-                            .scaleEffect(0.75)
+                            .scaleEffect(0.72)
+                            .environment(\.colorScheme, .dark)
                     }
                     if state.processedBytes > 0 {
                         Text(ByteCountFormatter.string(fromByteCount: Int64(clamping: state.processedBytes), countStyle: .file))
                             .font(.system(size: 12).monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.white.opacity(0.78))
                             .fixedSize(horizontal: true, vertical: false)
                     }
                 }
 
                 if state.phase != .finalizing {
-                    Button(L10n.text("common.cancel")) {
+                    Button {
                         onCancel()
+                    } label: {
+                        Text(L10n.text("common.cancel"))
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(Color.white.opacity(state.phase == .cancelling ? 0.45 : 0.92))
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 3)
+                            .background(Color.white.opacity(0.14), in: Capsule())
                     }
-                    .controlSize(.small)
+                    .buttonStyle(.plain)
                     .disabled(state.phase == .cancelling)
                 }
             }
@@ -194,24 +233,32 @@ struct TaskStatusCapsuleView: View {
             HStack(spacing: 10) {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 13))
-                    .foregroundStyle(.green)
+                    .foregroundStyle(Color(hex: 0x6EE7B7))
 
                 Text(state.kind == .extract ? L10n.text("task.succeeded.extract") : L10n.text("task.succeeded.create"))
                     .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.95))
                     .lineLimit(1)
 
                 if let summary = state.compressionSummaryText {
                     Text(summary)
                         .font(.system(size: 11.5).monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.white.opacity(0.72))
                         .lineLimit(1)
                 }
 
                 if let url = state.outputURL {
-                    Button(L10n.text("common.reveal_in_finder")) {
+                    Button {
                         NSWorkspace.shared.activateFileViewerSelecting([url])
+                    } label: {
+                        Text(L10n.text("common.reveal_in_finder"))
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(Color.white.opacity(0.95))
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 3)
+                            .background(Color.white.opacity(0.16), in: Capsule())
                     }
-                    .controlSize(.small)
+                    .buttonStyle(.plain)
                 }
 
                 Button {
@@ -219,9 +266,9 @@ struct TaskStatusCapsuleView: View {
                 } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.65))
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
                 .accessibilityLabel(L10n.text("common.cancel"))
             }
 
@@ -229,41 +276,43 @@ struct TaskStatusCapsuleView: View {
             HStack(spacing: 8) {
                 Image(systemName: "minus.circle")
                     .font(.system(size: 13))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.white.opacity(0.70))
 
                 Text(L10n.text("task.cancelled"))
                     .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.92))
 
                 Button {
                     onDismiss()
                 } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.65))
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
             }
 
         case .failed:
             HStack(spacing: 8) {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .font(.system(size: 13))
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Color(hex: 0xFCA5A5))
 
                 Text(state.errorMessage ?? L10n.text("task.failed"))
                     .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.95))
                     .lineLimit(1)
                     .truncationMode(.tail)
-                    .frame(maxWidth: 320, alignment: .leading)
+                    .frame(maxWidth: 280, alignment: .leading)
 
                 Button {
                     onDismiss()
                 } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.65))
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
             }
         }
     }
@@ -293,6 +342,7 @@ struct TaskStatusCapsuleView: View {
 
 private struct ProgressBarTrack: View {
     let fraction: Double
+    let tint: Color
     let reduceMotion: Bool
 
     var body: some View {
@@ -300,39 +350,12 @@ private struct ProgressBarTrack: View {
             let clamped = min(1.0, max(0.0, fraction))
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(Color.primary.opacity(0.12))
+                    .fill(Color.white.opacity(0.18))
                 Capsule()
-                    .fill(Color.accentColor)
+                    .fill(tint)
                     .frame(width: max(4, geo.size.width * clamped))
                     .animation(reduceMotion ? nil : .linear(duration: 0.18), value: clamped)
             }
         }
-    }
-}
-
-private struct CapsuleGlassSurfaceModifier: ViewModifier {
-    let useLiquidGlass: Bool
-
-    func body(content: Content) -> some View {
-        if useLiquidGlass {
-            if #available(macOS 26.0, *) {
-                content
-                    .glassEffect(.regular, in: .capsule)
-            } else {
-                fallbackOpaqueSurface(content)
-            }
-        } else {
-            fallbackOpaqueSurface(content)
-        }
-    }
-
-    private func fallbackOpaqueSurface(_ content: Content) -> some View {
-        content
-            .background(Color(nsColor: .controlBackgroundColor), in: Capsule())
-            .overlay(
-                Capsule()
-                    .strokeBorder(Color.primary.opacity(0.14), lineWidth: 1)
-            )
-            .shadow(color: Color.black.opacity(0.08), radius: 4, y: 1)
     }
 }

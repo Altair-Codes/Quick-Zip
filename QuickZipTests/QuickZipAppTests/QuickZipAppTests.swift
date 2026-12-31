@@ -222,4 +222,42 @@ final class QuickZipAppTests: XCTestCase {
             current: OperatingSystemVersion(majorVersion: 14, minorVersion: 7, patchVersion: 0)
         ))
     }
+
+    func testQuickSuiteThemeStorePersistenceToggleAndPalettes() {
+        let suiteName = "com.altair.quickzip.tests.theme.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = QuickSuiteThemeStore(userDefaults: defaults)
+        XCTAssertEqual(store.appearanceMode, .system)
+        XCTAssertEqual(store.preset, .classic)
+        XCTAssertNil(store.preferredColorScheme())
+        XCTAssertEqual(store.resolvedColorScheme(systemScheme: .dark), .dark)
+        XCTAssertEqual(store.resolvedColorScheme(systemScheme: .light, debugOverride: .dark), .dark)
+
+        // Toggle flips light <-> dark from current effective scheme
+        store.toggleLightDark(currentScheme: .light)
+        XCTAssertEqual(store.appearanceMode, .dark)
+        XCTAssertEqual(store.preferredColorScheme(), .dark)
+        // debugColorSchemeOverride retains highest priority over user choice
+        XCTAssertEqual(store.preferredColorScheme(debugOverride: .light), .light)
+
+        store.preset = .mossPine
+        let reloaded = QuickSuiteThemeStore(userDefaults: defaults)
+        XCTAssertEqual(reloaded.appearanceMode, .dark)
+        XCTAssertEqual(reloaded.preset, .mossPine)
+
+        reloaded.resetToSystemAppearance()
+        XCTAssertEqual(reloaded.appearanceMode, .system)
+
+        // Verify exact spec hex tokens across all 4 paired AAA presets
+        XCTAssertEqual(QuickSuiteThemePreset.classic.palette(isDark: false).canvasHex, 0xFFFFFF)
+        XCTAssertEqual(QuickSuiteThemePreset.classic.palette(isDark: true).accentHex, 0x4DA3FF)
+        XCTAssertEqual(QuickSuiteThemePreset.paperBasalt.palette(isDark: false).canvasHex, 0xFAF8F2)
+        XCTAssertEqual(QuickSuiteThemePreset.paperBasalt.palette(isDark: true).accentHex, 0xF0915A)
+        XCTAssertEqual(QuickSuiteThemePreset.mossPine.palette(isDark: false).accentHex, 0x386C2E)
+        XCTAssertEqual(QuickSuiteThemePreset.mossPine.palette(isDark: true).canvasHex, 0x0E1714)
+        XCTAssertEqual(QuickSuiteThemePreset.glacierTide.palette(isDark: false).accentHex, 0x1F6F8B)
+        XCTAssertEqual(QuickSuiteThemePreset.glacierTide.palette(isDark: true).canvasHex, 0x0B1622)
+    }
 }

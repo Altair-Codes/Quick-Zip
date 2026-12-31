@@ -12,6 +12,7 @@ struct ExtractSheet: View {
     @Bindable var coordinator: GlobalArchiveTaskCoordinator
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.quickSuitePalette) private var palette
 
     private enum ExtractScope: Hashable {
         case all
@@ -24,6 +25,21 @@ struct ExtractSheet: View {
     @State private var suggestedUnconfirmedDirectory: URL?
 
     private let labelWidth: CGFloat = 78
+
+    private var scopeItems: [QuickSpringSegmentItem<ExtractScope>] {
+        [
+            QuickSpringSegmentItem(value: .all, title: L10n.text("extract_sheet.scope.all")),
+            QuickSpringSegmentItem(value: .selected, title: L10n.format("extract_sheet.scope.selected", Int64(selectedEntryIDs.count))),
+        ]
+    }
+
+    private var outputModeItems: [QuickSpringSegmentItem<ExtractOutputMode>] {
+        [
+            QuickSpringSegmentItem(value: .smartIntoDestination, title: "智能防套娃"),
+            QuickSpringSegmentItem(value: .intoSubfolder, title: "同名文件夹"),
+            QuickSpringSegmentItem(value: .directIntoDestination, title: "直接解压"),
+        ]
+    }
 
     private var canChooseSelected: Bool {
         inspection.canExtractSelected && !selectedEntryIDs.isEmpty
@@ -53,17 +69,19 @@ struct ExtractSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             Text(L10n.text("extract_sheet.title"))
                 .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(palette.text)
 
             HStack(spacing: 10) {
                 ArchiveFormatBadgeIcon(format: inspection.format)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(archiveURL.lastPathComponent)
                         .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(palette.text)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Text(L10n.format("extract_sheet.output_preview", previewOutputName))
                         .font(.system(size: 11.5))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryText)
                         .lineLimit(2)
                 }
             }
@@ -71,58 +89,59 @@ struct ExtractSheet: View {
             if canChooseSelected {
                 HStack(alignment: .center, spacing: 12) {
                     Text(L10n.text("extract_sheet.scope"))
+                        .foregroundStyle(palette.secondaryText)
                         .frame(width: labelWidth, alignment: .trailing)
 
-                    Picker(L10n.text("extract_sheet.scope"), selection: $scope) {
-                        Text(L10n.text("extract_sheet.scope.all")).tag(ExtractScope.all)
-                        Text(L10n.format("extract_sheet.scope.selected", Int64(selectedEntryIDs.count))).tag(ExtractScope.selected)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
+                    QuickSpringSegmentedControl(
+                        items: scopeItems,
+                        selection: $scope,
+                        expandFullWidth: true
+                    )
                 }
             }
 
             if !inspection.isSingleFileStream {
                 HStack(alignment: .center, spacing: 12) {
                     Text("解压方式")
+                        .foregroundStyle(palette.secondaryText)
                         .frame(width: labelWidth, alignment: .trailing)
 
-                    Picker("解压方式", selection: $outputMode) {
-                        Text("智能防套娃").tag(ExtractOutputMode.smartIntoDestination)
-                        Text("同名文件夹").tag(ExtractOutputMode.intoSubfolder)
-                        Text("直接解压").tag(ExtractOutputMode.directIntoDestination)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
+                    QuickSpringSegmentedControl(
+                        items: outputModeItems,
+                        selection: $outputMode,
+                        expandFullWidth: true
+                    )
                 }
             }
 
             HStack(alignment: .center, spacing: 12) {
                 Text(L10n.text("new_sheet.save_to"))
+                    .foregroundStyle(palette.secondaryText)
                     .frame(width: labelWidth, alignment: .trailing)
 
                 HStack(spacing: 8) {
                     HStack(spacing: 6) {
                         Image(systemName: "folder.fill")
-                            .foregroundStyle(confirmedDestinationURL != nil ? Color.accentColor : Color.secondary)
+                            .foregroundStyle(confirmedDestinationURL != nil ? palette.accent : palette.secondaryText)
                         Text(displayedDestinationName)
                             .font(.system(size: 13))
-                            .foregroundStyle(confirmedDestinationURL != nil ? .primary : .secondary)
+                            .foregroundStyle(confirmedDestinationURL != nil ? palette.text : palette.secondaryText)
                             .lineLimit(1)
                             .truncationMode(.middle)
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .background(palette.subtleFill, in: RoundedRectangle(cornerRadius: QuickSuiteRadii.sm, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(0.14), lineWidth: 1)
+                        RoundedRectangle(cornerRadius: QuickSuiteRadii.sm, style: .continuous)
+                            .strokeBorder(palette.border, lineWidth: 1)
                     )
 
                     Button(L10n.text("new_sheet.choose")) {
                         chooseDestination()
                     }
+                    .buttonStyle(QuickZipSecondaryPillButtonStyle())
                 }
             }
 
@@ -130,7 +149,7 @@ struct ExtractSheet: View {
                 if let reason = validationReason {
                     Label(reason, systemImage: "info.circle")
                         .font(.system(size: 11.5))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryText)
                         .lineLimit(2)
                 }
 
@@ -139,12 +158,13 @@ struct ExtractSheet: View {
                 Button(L10n.text("common.cancel")) {
                     dismiss()
                 }
+                .buttonStyle(QuickZipSecondaryPillButtonStyle())
                 .keyboardShortcut(.cancelAction)
 
                 Button(L10n.text("extract_sheet.extract_button")) {
                     submitExtract()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(QuickZipPrimaryPillButtonStyle())
                 .keyboardShortcut(.defaultAction)
                 .disabled(validationReason != nil)
             }
@@ -152,6 +172,7 @@ struct ExtractSheet: View {
         }
         .padding(22)
         .frame(width: 520)
+        .background(palette.canvas)
         .onAppear {
             scope = (preferSelected && canChooseSelected) ? .selected : .all
             outputMode = QuickZipSettingsStore.shared.preferences.smartAntiNesting ? .smartIntoDestination : .intoSubfolder

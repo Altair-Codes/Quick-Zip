@@ -13,7 +13,7 @@ struct EmptyDropView: View {
     let onOpenArchiveURL: (URL) -> Void
     let onClearRecent: () -> Void
 
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.quickSuitePalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -24,9 +24,10 @@ struct EmptyDropView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("归档工作台")
                             .font(.system(size: 24, weight: .bold))
+                            .foregroundStyle(palette.text)
                         Text("拖入压缩包直接浏览与按需解压，或拖入任意文件立即开始压缩")
                             .font(.callout)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.secondaryText)
                     }
                     Spacer()
                 }
@@ -36,19 +37,20 @@ struct EmptyDropView: View {
                 VStack(spacing: 16) {
                     ZStack {
                         Circle()
-                            .fill(Color.accentColor.opacity(isDropTargeted ? 0.16 : 0.09))
+                            .fill(palette.accent.opacity(isDropTargeted ? 0.18 : 0.10))
                             .frame(width: 64, height: 64)
                         Image(systemName: isDropTargeted ? "tray.and.arrow.down.fill" : "archivebox.fill")
                             .font(.system(size: 28, weight: .medium))
-                            .foregroundStyle(Color.accentColor)
+                            .foregroundStyle(palette.accent)
                     }
 
                     VStack(spacing: 5) {
                         Text(isDropTargeted ? "松开以打开压缩包或进入快捷压缩" : "将压缩包或文件拖放到此处")
                             .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(palette.text)
                         Text("支持 ZIP / 7z / RAR / TAR / GZ / XZ / BZ2 及 .001 分卷归档")
                             .font(.callout)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.secondaryText)
                     }
 
                     if let error = loadErrorMessage, !error.isEmpty {
@@ -57,7 +59,7 @@ struct EmptyDropView: View {
                             .foregroundStyle(.red)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 6)
-                            .background(Color.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .background(Color.red.opacity(0.08), in: RoundedRectangle(cornerRadius: QuickSuiteRadii.item, style: .continuous))
                     }
 
                     HStack(spacing: 12) {
@@ -90,13 +92,13 @@ struct EmptyDropView: View {
                 .padding(.horizontal, 24)
                 .frame(maxWidth: .infinity)
                 .background {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(isDropTargeted ? Color.accentColor.opacity(0.05) : Color.clear)
+                    RoundedRectangle(cornerRadius: QuickSuiteRadii.panel, style: .continuous)
+                        .fill(isDropTargeted ? palette.accent.opacity(0.06) : Color.clear)
                         .overlay(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            RoundedRectangle(cornerRadius: QuickSuiteRadii.panel, style: .continuous)
                                 .strokeBorder(
-                                    isDropTargeted ? Color.accentColor.opacity(0.65) : Color.primary.opacity(0.10),
-                                    style: StrokeStyle(lineWidth: isDropTargeted ? 2 : 1, dash: isDropTargeted ? [6, 5] : [])
+                                    isDropTargeted ? palette.accent.opacity(0.70) : Color.clear,
+                                    style: StrokeStyle(lineWidth: 2, dash: [6, 5])
                                 )
                         )
                 }
@@ -109,23 +111,24 @@ struct EmptyDropView: View {
                         HStack {
                             Label("最近处理记录", systemImage: "clock.arrow.circlepath")
                                 .font(.headline)
+                                .foregroundStyle(palette.text)
                             Spacer()
                             Button("清空记录") {
                                 onClearRecent()
                             }
                             .buttonStyle(.borderless)
                             .font(.callout)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.secondaryText)
                         }
                         .padding(.horizontal, 16)
                         .padding(.vertical, 12)
 
-                        Divider()
+                        Rectangle().fill(palette.divider).frame(height: 1)
 
                         VStack(spacing: 0) {
                             ForEach(Array(recentActivities.prefix(6).enumerated()), id: \.element.id) { idx, item in
                                 if idx > 0 {
-                                    Divider().padding(.leading, 48)
+                                    Rectangle().fill(palette.divider).frame(height: 1).padding(.leading, 48)
                                 }
                                 recentRow(item)
                             }
@@ -147,23 +150,24 @@ struct EmptyDropView: View {
         return HStack(spacing: 12) {
             Image(systemName: item.kind == "create" ? "archivebox.fill" : "folder.fill")
                 .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(item.kind == "create" ? Color.accentColor : Color.secondary)
+                .foregroundStyle(item.kind == "create" ? palette.accent : palette.secondaryText)
                 .frame(width: 28, height: 28)
                 .background(
-                    (item.kind == "create" ? Color.accentColor : Color.secondary).opacity(0.10),
-                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    (item.kind == "create" ? palette.accent : palette.secondaryText).opacity(0.11),
+                    in: RoundedRectangle(cornerRadius: QuickSuiteRadii.item, style: .continuous)
                 )
 
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(item.title)
                         .font(.callout.weight(.medium))
+                        .foregroundStyle(palette.text)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     if item.isEncrypted {
                         Image(systemName: "lock.fill")
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.secondaryText)
                     }
                     if item.splitPartCount > 1 {
                         QuickZipStatusPill(text: "\(item.splitPartCount) 分卷", tone: .accent)
@@ -171,7 +175,7 @@ struct EmptyDropView: View {
                 }
                 Text(itemSummary(item))
                     .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryText)
                     .lineLimit(1)
             }
 

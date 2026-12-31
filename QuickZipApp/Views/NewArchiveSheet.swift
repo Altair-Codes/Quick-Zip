@@ -9,6 +9,23 @@ struct NewArchiveSheet: View {
     @Bindable var coordinator: GlobalArchiveTaskCoordinator
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.quickSuitePalette) private var palette
+
+    private var formatSegmentItems: [QuickSpringSegmentItem<WritableArchiveFormat>] {
+        [
+            QuickSpringSegmentItem(value: .zip, title: "ZIP"),
+            QuickSpringSegmentItem(value: .sevenZip, title: "7z"),
+            QuickSpringSegmentItem(value: .tarGz, title: "TAR.GZ"),
+        ]
+    }
+
+    private var levelSegmentItems: [QuickSpringSegmentItem<CompressionLevel>] {
+        [
+            QuickSpringSegmentItem(value: .fast, title: L10n.compressionLevelName(.fast)),
+            QuickSpringSegmentItem(value: .standard, title: L10n.compressionLevelName(.standard)),
+            QuickSpringSegmentItem(value: .high, title: L10n.compressionLevelName(.high)),
+        ]
+    }
 
     @State private var baseName: String = ""
     @State private var userEditedName = false
@@ -34,10 +51,12 @@ struct NewArchiveSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             Text(L10n.text("new_sheet.title"))
                 .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(palette.text)
 
             // 1. Name + dynamic extension badge
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(L10n.text("new_sheet.name"))
+                    .foregroundStyle(palette.secondaryText)
                     .frame(width: labelColumnWidth, alignment: .trailing)
 
                 HStack(spacing: 6) {
@@ -58,13 +77,13 @@ struct NewArchiveSheet: View {
 
                     Text(format.fileExtension)
                         .font(.system(size: 13, weight: .medium, design: .monospaced))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryText)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4)
-                        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .background(palette.subtleFill, in: RoundedRectangle(cornerRadius: QuickSuiteRadii.sm, style: .continuous))
                         .overlay(
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .strokeBorder(Color.primary.opacity(0.14), lineWidth: 1)
+                            RoundedRectangle(cornerRadius: QuickSuiteRadii.sm, style: .continuous)
+                                .strokeBorder(palette.border, lineWidth: 1)
                         )
                         .fixedSize()
                 }
@@ -73,37 +92,33 @@ struct NewArchiveSheet: View {
             // 2. Format segmented control (ZIP | 7z | TAR.GZ)
             HStack(alignment: .center, spacing: 12) {
                 Text(L10n.text("new_sheet.format"))
+                    .foregroundStyle(palette.secondaryText)
                     .frame(width: labelColumnWidth, alignment: .trailing)
 
-                Picker(L10n.text("new_sheet.format"), selection: $format) {
-                    Text("ZIP").tag(WritableArchiveFormat.zip)
-                    Text("7z").tag(WritableArchiveFormat.sevenZip)
-                    Text("TAR.GZ").tag(WritableArchiveFormat.tarGz)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(maxWidth: .infinity, alignment: .leading)
+                QuickSpringSegmentedControl(
+                    items: formatSegmentItems,
+                    selection: $format,
+                    expandFullWidth: true
+                )
             }
 
             // 3. Compression level segmented control + helper line
             HStack(alignment: .top, spacing: 12) {
                 Text(L10n.text("new_sheet.level"))
+                    .foregroundStyle(palette.secondaryText)
                     .frame(width: labelColumnWidth, alignment: .trailing)
-                    .padding(.top, 4)
+                    .padding(.top, 5)
 
                 VStack(alignment: .leading, spacing: 5) {
-                    Picker(L10n.text("new_sheet.level"), selection: $compressionLevel) {
-                        Text(L10n.compressionLevelName(.fast)).tag(CompressionLevel.fast)
-                        Text(L10n.compressionLevelName(.standard)).tag(CompressionLevel.standard)
-                        Text(L10n.compressionLevelName(.high)).tag(CompressionLevel.high)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    QuickSpringSegmentedControl(
+                        items: levelSegmentItems,
+                        selection: $compressionLevel,
+                        expandFullWidth: true
+                    )
 
                     Text(L10n.compressionLevelHelp(compressionLevel))
                         .font(.system(size: 11.5))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryText)
                 }
             }
 
@@ -111,22 +126,22 @@ struct NewArchiveSheet: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(L10n.text("new_sheet.files_header"))
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryText)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(nsColor: .controlBackgroundColor))
+                    .background(palette.subtleFill)
 
-                Divider()
+                Rectangle().fill(palette.divider).frame(height: 1)
 
                 if inputURLs.isEmpty {
                     VStack(spacing: 6) {
                         Text(L10n.text("new_sheet.files_empty"))
                             .font(.system(size: 12.5))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.secondaryText)
                     }
                     .frame(maxWidth: .infinity, minHeight: 116)
-                    .background(Color(nsColor: .textBackgroundColor))
+                    .background(palette.elevatedSurface)
                 } else {
                     List(inputURLs, id: \.self, selection: $selectedInputURLs) { url in
                         HStack(spacing: 8) {
@@ -137,6 +152,7 @@ struct NewArchiveSheet: View {
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(url.lastPathComponent)
                                     .font(.system(size: 13))
+                                    .foregroundStyle(palette.text)
                                     .lineLimit(1)
                                     .truncationMode(.middle)
 
@@ -153,10 +169,12 @@ struct NewArchiveSheet: View {
                         .padding(.vertical, 1)
                     }
                     .listStyle(.plain)
+                    .scrollContentBackground(.hidden)
+                    .background(palette.elevatedSurface)
                     .frame(minHeight: 116, maxHeight: 168)
                 }
 
-                Divider()
+                Rectangle().fill(palette.divider).frame(height: 1)
 
                 HStack(spacing: 6) {
                     Button {
@@ -185,19 +203,19 @@ struct NewArchiveSheet: View {
                     if !inputURLs.isEmpty {
                         Text(finalFileNamePreview)
                             .font(.system(size: 11, design: .monospaced))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.secondaryText)
                             .lineLimit(1)
                             .truncationMode(.middle)
                     }
                 }
                 .padding(.horizontal, 8)
                 .padding(.vertical, 6)
-                .background(Color(nsColor: .controlBackgroundColor))
+                .background(palette.subtleFill)
             }
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: QuickSuiteRadii.item, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(isListDropTargeted ? Color.accentColor : Color.primary.opacity(0.14), lineWidth: isListDropTargeted ? 2 : 1)
+                RoundedRectangle(cornerRadius: QuickSuiteRadii.item, style: .continuous)
+                    .strokeBorder(isListDropTargeted ? palette.accent : palette.border, lineWidth: isListDropTargeted ? 2 : 1)
             )
             .onDrop(of: [.fileURL], isTargeted: $isListDropTargeted) { providers in
                 handleListDrop(providers)
@@ -206,36 +224,39 @@ struct NewArchiveSheet: View {
             // 5. Save to row
             HStack(alignment: .center, spacing: 12) {
                 Text(L10n.text("new_sheet.save_to"))
+                    .foregroundStyle(palette.secondaryText)
                     .frame(width: labelColumnWidth, alignment: .trailing)
 
                 HStack(spacing: 8) {
                     HStack(spacing: 6) {
                         Image(systemName: "folder.fill")
-                            .foregroundStyle(confirmedDestinationURL != nil ? Color.accentColor : Color.secondary)
+                            .foregroundStyle(confirmedDestinationURL != nil ? palette.accent : palette.secondaryText)
                         Text(displayedDestinationName)
                             .font(.system(size: 13))
-                            .foregroundStyle(confirmedDestinationURL != nil ? .primary : .secondary)
+                            .foregroundStyle(confirmedDestinationURL != nil ? palette.text : palette.secondaryText)
                             .lineLimit(1)
                             .truncationMode(.middle)
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .background(palette.subtleFill, in: RoundedRectangle(cornerRadius: QuickSuiteRadii.sm, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(0.14), lineWidth: 1)
+                        RoundedRectangle(cornerRadius: QuickSuiteRadii.sm, style: .continuous)
+                            .strokeBorder(palette.border, lineWidth: 1)
                     )
 
                     Button(L10n.text("new_sheet.choose")) {
                         chooseDestinationDirectory()
                     }
+                    .buttonStyle(QuickZipSecondaryPillButtonStyle())
                 }
             }
 
             // 6. Password encryption (ZIP) & Split volume size
             HStack(alignment: .center, spacing: 12) {
                 Text("密码加密")
+                    .foregroundStyle(palette.secondaryText)
                     .frame(width: labelColumnWidth, alignment: .trailing)
 
                 HStack(spacing: 10) {
@@ -260,6 +281,7 @@ struct NewArchiveSheet: View {
 
             HStack(alignment: .center, spacing: 12) {
                 Text("分卷大小")
+                    .foregroundStyle(palette.secondaryText)
                     .frame(width: labelColumnWidth, alignment: .trailing)
 
                 HStack(spacing: 8) {
@@ -277,7 +299,7 @@ struct NewArchiveSheet: View {
                             .frame(width: 72)
                             .monospacedDigit()
                         Text("MB")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.secondaryText)
                     }
                     Spacer(minLength: 0)
                 }
@@ -292,7 +314,7 @@ struct NewArchiveSheet: View {
                 if let reason = validationReason {
                     Label(reason, systemImage: "info.circle")
                         .font(.system(size: 11.5))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryText)
                         .lineLimit(2)
                         .accessibilityLabel(reason)
                 }
@@ -302,12 +324,13 @@ struct NewArchiveSheet: View {
                 Button(L10n.text("common.cancel")) {
                     dismiss()
                 }
+                .buttonStyle(QuickZipSecondaryPillButtonStyle())
                 .keyboardShortcut(.cancelAction)
 
                 Button(L10n.text("new_sheet.compress")) {
                     submitCreate()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(QuickZipPrimaryPillButtonStyle())
                 .keyboardShortcut(.defaultAction)
                 .disabled(validationReason != nil)
             }
@@ -315,6 +338,7 @@ struct NewArchiveSheet: View {
         }
         .padding(22)
         .frame(width: 580)
+        .background(palette.canvas)
         .onAppear {
             initializeFromInputs()
             isNameFieldFocused = true

@@ -74,7 +74,12 @@ final class AppIncomingFileRouter {
 final class MainWindowPresenter: NSObject, NSWindowDelegate {
     static let shared = MainWindowPresenter()
 
+    static let topBarHeight: CGFloat = 48
+    static let trafficLightLeading: CGFloat = 16
+
     private var window: NSWindow?
+    private var titlebarObservers: [NSObjectProtocol] = []
+    private var isAligningTrafficLights = false
 
     private override init() {
         super.init()
@@ -90,6 +95,7 @@ final class MainWindowPresenter: NSObject, NSWindowDelegate {
                 existing.deminiaturize(nil)
             }
             existing.makeKeyAndOrderFront(nil)
+            alignTrafficLights(for: existing)
             NSApp.activate(ignoringOtherApps: true)
             return
         }
@@ -97,15 +103,25 @@ final class MainWindowPresenter: NSObject, NSWindowDelegate {
         let hosting = NSHostingController(rootView: MainWindowHostView().frame(minWidth: 880, minHeight: 580))
         let win = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 980, height: 660),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
         win.title = "快捷压缩 · QuickZip"
+        win.titleVisibility = .hidden
+        win.titlebarAppearsTransparent = true
+        win.isMovableByWindowBackground = false
         win.minSize = NSSize(width: 880, height: 580)
         win.contentViewController = hosting
         win.isReleasedWhenClosed = false
         win.delegate = self
+
+        switch QuickSuiteThemeStore.shared.appearanceMode {
+        case .light: win.appearance = NSAppearance(named: .aqua)
+        case .dark: win.appearance = NSAppearance(named: .darkAqua)
+        case .system: win.appearance = nil
+        }
+
         if !win.setFrameAutosaveName("QuickZipMainWindow") {
             win.center()
         } else if win.frame.width < 880 || win.frame.height < 580 {
@@ -114,12 +130,88 @@ final class MainWindowPresenter: NSObject, NSWindowDelegate {
         }
 
         self.window = win
+        installTrafficLightObservers(for: win)
         win.makeKeyAndOrderFront(nil)
+        alignTrafficLights(for: win)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private func installTrafficLightObservers(for win: NSWindow) {
+        removeTitlebarObservers()
+        let center = NotificationCenter.default
+        let names: [Notification.Name] = [
+            NSWindow.didResizeNotification,
+            NSWindow.didEndLiveResizeNotification,
+            NSWindow.didBecomeKeyNotification,
+            NSWindow.didResignKeyNotification,
+            NSWindow.didExitFullScreenNotification,
+        ]
+        for name in names {
+            let token = center.addObserver(forName: name, object: win, queue: .main) { [weak self, weak win] _ in
+                guard let self, let win else { return }
+                Task { @MainActor in
+                    self.alignTrafficLights(for: win)
+                }
+            }
+            titlebarObservers.append(token)
+        }
+        if let container = win.standardWindowButton(.closeButton)?.superview?.superview {
+            container.postsFrameChangedNotifications = true
+            let token = center.addObserver(forName: NSView.frameDidChangeNotification, object: container, queue: .main) { [weak self, weak win] _ in
+                guard let self, let win else { return }
+                Task { @MainActor in
+                    self.alignTrafficLights(for: win)
+                }
+            }
+            titlebarObservers.append(token)
+        }
+    }
+
+    private func removeTitlebarObservers() {
+        let center = NotificationCenter.default
+        for token in titlebarObservers {
+            center.removeObserver(token)
+        }
+        titlebarObservers.removeAll()
+    }
+
+    /// Keeps macOS traffic lights strictly coaxial with the 48 pt topbar (`centerY = 24 pt`).
+    func alignTrafficLights(for win: NSWindow) {
+        guard !isAligningTrafficLights,
+              !win.styleMask.contains(.fullScreen),
+              let close = win.standardWindowButton(.closeButton),
+              let tbView = close.superview,
+              let container = tbView.superview else { return }
+
+        isAligningTrafficLights = true
+        defer { isAligningTrafficLights = false }
+
+        let barH = Self.topBarHeight
+        let targetContainer = NSRect(x: 0, y: win.frame.height - barH, width: win.frame.width, height: barH)
+        if container.frame != targetContainer {
+            container.frame = targetContainer
+        }
+        let targetTB = NSRect(x: 0, y: 0, width: targetContainer.width, height: barH)
+        if tbView.frame != targetTB {
+            tbView.frame = targetTB
+        }
+        let pitch: CGFloat = close.frame.width >= 14 ? 23 : 20
+        let buttons: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
+        for (idx, kind) in buttons.enumerated() {
+            guard let btn = win.standardWindowButton(kind) else { continue }
+            let targetOrigin = NSPoint(
+                x: Self.trafficLightLeading + CGFloat(idx) * pitch,
+                y: round((barH - btn.frame.height) / 2.0)
+            )
+            if btn.frame.origin != targetOrigin {
+                btn.setFrameOrigin(targetOrigin)
+            }
+        }
     }
 
     func windowWillClose(_ notification: Notification) {
         guard let closing = notification.object as? NSWindow, closing === window else { return }
+        removeTitlebarObservers()
         closing.contentViewController = nil
         window = nil
     }
