@@ -201,6 +201,7 @@
 				SDKROOT = macosx;
 				SWIFT_STRICT_CONCURRENCY = complete;
 				SWIFT_VERSION = 6.0;
+				VENDOR_ARCH = arm64;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_TESTABILITY = YES;
 				GCC_OPTIMIZATION_LEVEL = 0;
@@ -225,6 +226,7 @@
 				SDKROOT = macosx;
 				SWIFT_STRICT_CONCURRENCY = complete;
 				SWIFT_VERSION = 6.0;
+				VENDOR_ARCH = arm64;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				GCC_OPTIMIZATION_LEVEL = s;
 				SWIFT_COMPILATION_MODE = wholemodule;
@@ -238,7 +240,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				DEFINES_MODULE = YES;
-				HEADER_SEARCH_PATHS = ("$(SRCROOT)/Vendor/prebuilt/arm64/include", "$(SRCROOT)/ArchiveCore/CLibArchive/include");
+				HEADER_SEARCH_PATHS = ("$(SRCROOT)/Vendor/prebuilt/$(VENDOR_ARCH)/include", "$(SRCROOT)/ArchiveCore/CLibArchive/include");
 				PRODUCT_MODULE_NAME = ArchiveCore;
 				PRODUCT_NAME = ArchiveCore;
 				SKIP_INSTALL = YES;
@@ -250,7 +252,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				DEFINES_MODULE = YES;
-				HEADER_SEARCH_PATHS = ("$(SRCROOT)/Vendor/prebuilt/arm64/include", "$(SRCROOT)/ArchiveCore/CLibArchive/include");
+				HEADER_SEARCH_PATHS = ("$(SRCROOT)/Vendor/prebuilt/$(VENDOR_ARCH)/include", "$(SRCROOT)/ArchiveCore/CLibArchive/include");
 				PRODUCT_MODULE_NAME = ArchiveCore;
 				PRODUCT_NAME = ArchiveCore;
 				SKIP_INSTALL = YES;
@@ -271,7 +273,7 @@
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "QuickZipApp/Resources/Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = ("@executable_path/../Frameworks");
-				LIBRARY_SEARCH_PATHS = ("$(SRCROOT)/Vendor/prebuilt/arm64/lib");
+				LIBRARY_SEARCH_PATHS = ("$(SRCROOT)/Vendor/prebuilt/$(VENDOR_ARCH)/lib");
 				OTHER_LDFLAGS = ("-larchive", "-llzma", "-lz", "-lbz2", "-liconv");
 				PRODUCT_BUNDLE_IDENTIFIER = com.altair.quickzip;
 				PRODUCT_MODULE_NAME = QuickZipApp;
@@ -294,7 +296,7 @@
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "QuickZipApp/Resources/Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = ("@executable_path/../Frameworks");
-				LIBRARY_SEARCH_PATHS = ("$(SRCROOT)/Vendor/prebuilt/arm64/lib");
+				LIBRARY_SEARCH_PATHS = ("$(SRCROOT)/Vendor/prebuilt/$(VENDOR_ARCH)/lib");
 				OTHER_LDFLAGS = ("-larchive", "-llzma", "-lz", "-lbz2", "-liconv");
 				PRODUCT_BUNDLE_IDENTIFIER = com.altair.quickzip;
 				PRODUCT_MODULE_NAME = QuickZipApp;
@@ -311,7 +313,7 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_IDENTITY = "-";
 				GENERATE_INFOPLIST_FILE = YES;
-				LIBRARY_SEARCH_PATHS = ("$(SRCROOT)/Vendor/prebuilt/arm64/lib");
+				LIBRARY_SEARCH_PATHS = ("$(SRCROOT)/Vendor/prebuilt/$(VENDOR_ARCH)/lib");
 				OTHER_LDFLAGS = ("-larchive", "-llzma", "-lz", "-lbz2", "-liconv");
 				PRODUCT_BUNDLE_IDENTIFIER = com.altair.quickzip.tests;
 				PRODUCT_MODULE_NAME = QuickZipTests;
@@ -327,7 +329,7 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_IDENTITY = "-";
 				GENERATE_INFOPLIST_FILE = YES;
-				LIBRARY_SEARCH_PATHS = ("$(SRCROOT)/Vendor/prebuilt/arm64/lib");
+				LIBRARY_SEARCH_PATHS = ("$(SRCROOT)/Vendor/prebuilt/$(VENDOR_ARCH)/lib");
 				OTHER_LDFLAGS = ("-larchive", "-llzma", "-lz", "-lbz2", "-liconv");
 				PRODUCT_BUNDLE_IDENTIFIER = com.altair.quickzip.tests;
 				PRODUCT_MODULE_NAME = QuickZipTests;

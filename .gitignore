@@ -1,8 +1,10 @@
 # Build artifacts & caches
 .build/
 .swiftpm/
+.ci-derived-*/
 DerivedData/
 build/
+dist/
 *.xcuserdata/
 xcuserdata/
 *.xcscmblueprint
