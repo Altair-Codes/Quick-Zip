@@ -250,14 +250,254 @@ final class QuickZipAppTests: XCTestCase {
         reloaded.resetToSystemAppearance()
         XCTAssertEqual(reloaded.appearanceMode, .system)
 
-        // Verify exact spec hex tokens across all 4 paired AAA presets
-        XCTAssertEqual(QuickSuiteThemePreset.classic.palette(isDark: false).canvasHex, 0xFFFFFF)
-        XCTAssertEqual(QuickSuiteThemePreset.classic.palette(isDark: true).accentHex, 0x4DA3FF)
+        // Verify v2.0 single-source hex tokens across all 4 paired AAA presets (no system #007AFF)
+        let classicLight = QuickSuiteThemePreset.classic.palette(isDark: false)
+        let classicDark = QuickSuiteThemePreset.classic.palette(isDark: true)
+        XCTAssertEqual(classicLight.canvasHex, 0xF5F5F7)
+        XCTAssertEqual(classicLight.elevatedHex, 0xFFFFFF)
+        XCTAssertEqual(classicLight.accentHex, 0x066698)
+        XCTAssertNotEqual(classicLight.accentHex, 0x007AFF)
+        XCTAssertEqual(classicDark.canvasHex, 0x121418)
+        XCTAssertEqual(classicDark.surfaceHex, 0x1C1F26)
+        XCTAssertEqual(classicDark.elevatedHex, 0x252932)
+        XCTAssertEqual(classicDark.accentHex, 0x4DC4F0)
+
         XCTAssertEqual(QuickSuiteThemePreset.paperBasalt.palette(isDark: false).canvasHex, 0xFAF8F2)
         XCTAssertEqual(QuickSuiteThemePreset.paperBasalt.palette(isDark: true).accentHex, 0xF0915A)
-        XCTAssertEqual(QuickSuiteThemePreset.mossPine.palette(isDark: false).accentHex, 0x386C2E)
-        XCTAssertEqual(QuickSuiteThemePreset.mossPine.palette(isDark: true).canvasHex, 0x0E1714)
-        XCTAssertEqual(QuickSuiteThemePreset.glacierTide.palette(isDark: false).accentHex, 0x1F6F8B)
-        XCTAssertEqual(QuickSuiteThemePreset.glacierTide.palette(isDark: true).canvasHex, 0x0B1622)
+        XCTAssertEqual(QuickSuiteThemePreset.mossPine.palette(isDark: false).accentHex, 0x34672B)
+        XCTAssertEqual(QuickSuiteThemePreset.mossPine.palette(isDark: true).canvasHex, 0x0C1411)
+        XCTAssertEqual(QuickSuiteThemePreset.glacierTide.palette(isDark: false).accentHex, 0x1A6580)
+        XCTAssertEqual(QuickSuiteThemePreset.glacierTide.palette(isDark: true).canvasHex, 0x0A141E)
+
+        // Verify palette-derived semantic colors differ harmonically across palettes
+        XCTAssertNotEqual(
+            classicLight.success.fgHexValue,
+            QuickSuiteThemePreset.paperBasalt.palette(isDark: false).success.fgHexValue
+        )
+
+        // Verify single-source geometry, typography, glass tiers & springs
+        XCTAssertEqual(QuickSuiteGeometry.formLabelWidth, 96)
+        XCTAssertEqual(QuickSuiteGeometry.formControlHeight, 32)
+        XCTAssertEqual(QuickSuiteTypography.captionSize, 11)
+        XCTAssertEqual(QuickSuiteTypography.bodySize, 13)
+        XCTAssertEqual(QuickSuiteTypography.titleSize, 15)
+        XCTAssertEqual(QuickDesignTokens.GlassTier.allCases, [.capsule, .sidebar, .popover])
+        XCTAssertEqual(QuickDesignTokens.Glass.capsule.innerBorderWidth, 1)
+        XCTAssertEqual(QuickDesignTokens.Glass.sidebar.innerBorderWidth, 1)
+        XCTAssertEqual(QuickDesignTokens.Glass.capsule.rimHighlightOpacity(isDark: true), 0.17, accuracy: 0.001)
+        XCTAssertEqual(QuickDesignTokens.Glass.sidebar.rimHighlightOpacity(isDark: true), 0.15, accuracy: 0.001)
+        XCTAssertEqual(QuickDesignTokens.Glass.sidebar.rimHighlightOpacity(isDark: true, reducedTransparency: true), 0)
+        XCTAssertEqual(classicDark.sidebarHex, 0x1D2129)
+        XCTAssertEqual(QuickSuiteSprings.snappy.duration, 0.22)
+        XCTAssertEqual(QuickSuiteSprings.gentle.duration, 0.35)
+        XCTAssertEqual(QuickSuiteSprings.bouncy.duration, 0.42)
+
+        // Verify password strength evaluator
+        XCTAssertEqual(QuickZipPasswordStrengthBar.evaluate(""), .empty)
+        XCTAssertEqual(QuickZipPasswordStrengthBar.evaluate("1234"), .weak)
+        XCTAssertEqual(QuickZipPasswordStrengthBar.evaluate("abc12345"), .fair)
+        XCTAssertEqual(QuickZipPasswordStrengthBar.evaluate("Abc12345"), .good)
+        XCTAssertEqual(QuickZipPasswordStrengthBar.evaluate("Abc12345!@"), .strong)
+    }
+
+    func testArchivePreviewServiceExtractsImageTextPDFEnforcesLimitsAndCleansOrphans() async throws {
+        // 1. Build a test archive containing PNG image, UTF-8 Markdown text, minimal PDF, and a subfolder
+        let src = tempDir.appendingPathComponent("PreviewAssets", isDirectory: true)
+        try FileManager.default.createDirectory(at: src.appendingPathComponent("Sub"), withIntermediateDirectories: true)
+
+        // Minimal valid 1x1 PNG
+        let pngData = Data([
+            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+            0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+            0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+            0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53, 0xDE,
+            0x00, 0x00, 0x00, 0x0C, 0x49, 0x44, 0x41, 0x54,
+            0x08, 0xD7, 0x63, 0xF8, 0xCF, 0xC0, 0x00, 0x00, 0x03, 0x01, 0x01, 0x00,
+            0x18, 0xDD, 0x8D, 0xB0,
+            0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82
+        ])
+        let mdData = Data("# QuickZip 预览测试\n支持中文 Markdown 与代码预览。\n".utf8)
+        let pdfData = Data("%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n".utf8)
+        let oversizedData = Data(repeating: 0x41, count: 4096)
+
+        try pngData.write(to: src.appendingPathComponent("icon.png"))
+        try mdData.write(to: src.appendingPathComponent("Sub/notes.md"))
+        try pdfData.write(to: src.appendingPathComponent("manual.pdf"))
+        try oversizedData.write(to: src.appendingPathComponent("too_big.bin"))
+
+        let created = try ArchiveEngine().create(CreateRequest(
+            inputURLs: [
+                src.appendingPathComponent("icon.png"),
+                src.appendingPathComponent("Sub"),
+                src.appendingPathComponent("manual.pdf"),
+                src.appendingPathComponent("too_big.bin"),
+            ],
+            destinationDirectory: tempDir,
+            baseName: "PreviewSample",
+            format: .zip
+        ))
+
+        let model = ArchiveWindowModel()
+        model.openArchive(at: created.outputURL)
+        let deadline = Date().addingTimeInterval(3.0)
+        while model.isLoadingArchive && Date() < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertTrue(model.hasOpenArchive)
+
+        // Use an isolated temporary root with a tight 2 KiB cap to exercise oversized rejection cleanly
+        let previewRoot = tempDir.appendingPathComponent("preview_root", isDirectory: true)
+        try FileManager.default.createDirectory(at: previewRoot, withIntermediateDirectories: true)
+        let service = ArchivePreviewService(baseTemporaryDirectory: previewRoot, maxPreviewBytes: 2048)
+
+        let pngRow = try XCTUnwrap(model.visibleRows.first { $0.displayName == "icon.png" })
+        let pdfRow = try XCTUnwrap(model.visibleRows.first { $0.displayName == "manual.pdf" })
+        let bigRow = try XCTUnwrap(model.visibleRows.first { $0.displayName == "too_big.bin" })
+        let dirRow = try XCTUnwrap(model.visibleRows.first { $0.displayName == "Sub" })
+
+        // Extract image & PDF safely into 0700 session folder
+        let extractedPNG = try await service.extractEntryForPreview(archiveURL: created.outputURL, row: pngRow, encoding: .auto)
+        XCTAssertEqual(try Data(contentsOf: extractedPNG), pngData)
+        XCTAssertEqual(extractedPNG.lastPathComponent, "icon.png")
+
+        let extractedPDF = try await service.extractEntryForPreview(archiveURL: created.outputURL, row: pdfRow, encoding: .auto)
+        XCTAssertEqual(try Data(contentsOf: extractedPDF), pdfData)
+
+        // Navigate into Sub and extract nested Markdown
+        model.navigateIntoFolder(row: dirRow)
+        let mdRow = try XCTUnwrap(model.visibleRows.first { $0.displayName == "notes.md" })
+        let extractedMD = try await service.extractEntryForPreview(archiveURL: created.outputURL, row: mdRow, encoding: .auto)
+        XCTAssertEqual(try Data(contentsOf: extractedMD), mdData)
+
+        // Verify 0700 session directory permissions
+        let sessionDir = try XCTUnwrap(service.sessionDirectoryURL)
+        let attrs = try FileManager.default.attributesOfItem(atPath: sessionDir.path)
+        let perms = (attrs[.posixPermissions] as? NSNumber)?.intValue
+        XCTAssertEqual(perms, 0o700)
+
+        // Directory row must be rejected gracefully
+        do {
+            _ = try await service.extractEntryForPreview(archiveURL: created.outputURL, row: dirRow, encoding: .auto)
+            XCTFail("Directory preview should fail with directoryNotPreviewable")
+        } catch let err as ArchivePreviewService.PreviewError {
+            XCTAssertEqual(err, .directoryNotPreviewable)
+        }
+
+        // Oversized entry must be rejected before extraction
+        do {
+            _ = try await service.extractEntryForPreview(archiveURL: created.outputURL, row: bigRow, encoding: .auto)
+            XCTFail("Oversized file preview should fail with entryTooLarge")
+        } catch let err as ArchivePreviewService.PreviewError {
+            guard case .entryTooLarge = err else {
+                XCTFail("Expected entryTooLarge, got \(err)")
+                return
+            }
+        }
+
+        // Session cleanup removes all extracted temporary preview files completely
+        service.cleanupSession()
+        XCTAssertNil(service.sessionDirectoryURL)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: sessionDir.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: extractedPNG.path))
+
+        // Orphaned preview directory cleanup sweeps dead-PID QuickZipPreview-* directories and ignores unrelated user folders
+        let orphanDir = previewRoot.appendingPathComponent("QuickZipPreview-\(UUID().uuidString)", isDirectory: true)
+        let userDir = previewRoot.appendingPathComponent("UserFolder", isDirectory: true)
+        try FileManager.default.createDirectory(at: orphanDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: userDir, withIntermediateDirectories: true)
+        try "quickzip-preview-v1\npid=999999\ntimestamp=1\n".write(
+            to: orphanDir.appendingPathComponent(ArchivePreviewService.markerFileName),
+            atomically: true,
+            encoding: .utf8
+        )
+        let removed = ArchivePreviewService.cleanupOrphanedPreviewDirectories(in: previewRoot)
+        XCTAssertEqual(removed, 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: orphanDir.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: userDir.path))
+
+        model.closeArchiveSession()
+    }
+
+    func testDragOutAsyncExtractProgressFailureAndOneClickRetryRecovery() async throws {
+        let src = tempDir.appendingPathComponent("DragSource", isDirectory: true)
+        try FileManager.default.createDirectory(at: src.appendingPathComponent("Nested"), withIntermediateDirectories: true)
+        let reportData = Data("Quarterly Report 2026\n".utf8)
+        let nestedData = Data("Nested Detail\n".utf8)
+        try reportData.write(to: src.appendingPathComponent("Report.txt"))
+        try nestedData.write(to: src.appendingPathComponent("Nested/Detail.txt"))
+
+        let created = try ArchiveEngine().create(CreateRequest(
+            inputURLs: [
+                src.appendingPathComponent("Report.txt"),
+                src.appendingPathComponent("Nested"),
+            ],
+            destinationDirectory: tempDir,
+            baseName: "DragBundle",
+            format: .zip
+        ))
+
+        let entries = try ArchiveEngine().list(url: created.outputURL)
+        let reportEntry = try XCTUnwrap(entries.first { $0.path == "Report.txt" })
+
+        let windowID = UUID()
+        let coordinator = GlobalArchiveTaskCoordinator.shared
+        defer { coordinator.dismissCompletedCapsule(for: windowID) }
+
+        // Ensure coordinator is idle before test
+        let idleDeadline = Date().addingTimeInterval(3.0)
+        while coordinator.isEngineBusy && Date() < idleDeadline {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+
+        // 1. Trigger drag-out into a non-existent directory so the first attempt deterministically fails
+        let dropDir = tempDir.appendingPathComponent("DelayedFinderTarget", isDirectory: true)
+        let context = DragOutExtractContext(
+            ownerWindowID: windowID,
+            archiveURL: created.outputURL,
+            destinationDirectory: dropDir,
+            selectedEntryIDs: [reportEntry.id],
+            selectedDirectoryPaths: ["Nested"],
+            stripPathPrefix: nil,
+            encoding: .auto,
+            itemDisplaySummary: "2 个项目"
+        )
+
+        let startedFail = coordinator.startDragOutExtract(context: context)
+        XCTAssertTrue(startedFail)
+
+        let failDeadline = Date().addingTimeInterval(3.0)
+        while coordinator.isEngineBusy && Date() < failDeadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+
+        let failedCapsule = try XCTUnwrap(coordinator.capsuleState(for: windowID))
+        XCTAssertEqual(failedCapsule.kind, .dragOutExtract)
+        XCTAssertEqual(failedCapsule.phase, .failed)
+        XCTAssertTrue(failedCapsule.canRetry, "Failed drag-out must expose retry action in Dynamic Island capsule")
+        XCTAssertEqual(failedCapsule.retryableDragOutContext, context)
+
+        // 2. Fix destination condition (create drop dir + pre-place colliding Report.txt to verify safe non-overwrite)
+        try FileManager.default.createDirectory(at: dropDir, withIntermediateDirectories: true)
+        let existingReport = dropDir.appendingPathComponent("Report.txt")
+        try Data("EXISTING_DO_NOT_OVERWRITE".utf8).write(to: existingReport)
+
+        // 3. One-click retry must recover asynchronously and succeed cleanly
+        let retried = coordinator.retryLastFailedDragOut(for: windowID)
+        XCTAssertTrue(retried)
+
+        let retryDeadline = Date().addingTimeInterval(3.0)
+        while coordinator.isEngineBusy && Date() < retryDeadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+
+        let recoveredCapsule = try XCTUnwrap(coordinator.capsuleState(for: windowID))
+        XCTAssertEqual(recoveredCapsule.kind, .dragOutExtract)
+        XCTAssertEqual(recoveredCapsule.phase, .succeeded)
+        XCTAssertFalse(recoveredCapsule.canRetry)
+
+        // Verify original file untouched, auto-incremented file created, and dragged folder extracted
+        XCTAssertEqual(try Data(contentsOf: existingReport), Data("EXISTING_DO_NOT_OVERWRITE".utf8))
+        XCTAssertEqual(try Data(contentsOf: dropDir.appendingPathComponent("Report (2).txt")), reportData)
+        XCTAssertEqual(try Data(contentsOf: dropDir.appendingPathComponent("Nested/Detail.txt")), nestedData)
     }
 }

@@ -697,4 +697,57 @@ final class P1EngineIntegrationTests: XCTestCase {
         XCTAssertEqual(exSub.outputURL.lastPathComponent, "BigSplit")
         XCTAssertEqual(try Data(contentsOf: exSub.outputURL.appendingPathComponent("ProjectFolder/payload.bin")), blobData)
     }
+
+    func testDragOutStripPrefixAndSyntheticDirectoryExtractionWithCollisionAutoIncrement() throws {
+        // Build a raw ZIP that omits explicit directory records (common in legacy tools)
+        let rawZip = tempDir.appendingPathComponent("nested_dragout.zip")
+        try writeRawTestZip(to: rawZip, entries: [
+            (Array("Docs/Guide/readme.md".utf8), Data("# Guide\nHello QuickZip".utf8)),
+            (Array("Docs/Guide/notes.txt".utf8), Data("nested notes".utf8)),
+            (Array("Docs/cover.png".utf8), Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])),
+        ])
+
+        let entries = try engine.list(url: rawZip)
+        let coverEntry = try XCTUnwrap(entries.first { $0.path == "Docs/cover.png" })
+
+        let dropDir = tempDir.appendingPathComponent("finder_drop", isDirectory: true)
+        try FileManager.default.createDirectory(at: dropDir, withIntermediateDirectories: true)
+
+        // Pre-place an existing cover.png to verify non-overwriting atomic auto-increment
+        let existingCover = dropDir.appendingPathComponent("cover.png")
+        try Data("ORIGINAL_USER_FILE".utf8).write(to: existingCover)
+
+        // 1. Drag out single nested file `Docs/cover.png` with stripPathPrefix `"Docs"`
+        let singleDrop = try engine.extract(ExtractRequest(
+            archiveURL: rawZip,
+            destinationDirectory: dropDir,
+            selectedEntryIDs: [coverEntry.id],
+            stripPathPrefix: "Docs",
+            outputMode: .directIntoDestination
+        ))
+        XCTAssertEqual(singleDrop.outputURL.lastPathComponent, "cover (2).png")
+        XCTAssertEqual(try Data(contentsOf: existingCover), Data("ORIGINAL_USER_FILE".utf8))
+        XCTAssertEqual(try Data(contentsOf: singleDrop.outputURL), Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]))
+        try assertNoLeftoverStaging(in: dropDir)
+
+        // 2. Drag out synthetic directory `Docs/Guide` (no explicit dir entry in ZIP) with stripPathPrefix `"Docs"`
+        let dirDrop = try engine.extract(ExtractRequest(
+            archiveURL: rawZip,
+            destinationDirectory: dropDir,
+            selectedEntryIDs: nil,
+            selectedDirectoryPaths: ["Docs/Guide"],
+            stripPathPrefix: "Docs",
+            outputMode: .directIntoDestination
+        ))
+        XCTAssertEqual(dirDrop.outputURL.lastPathComponent, "Guide")
+        XCTAssertEqual(
+            try String(contentsOf: dirDrop.outputURL.appendingPathComponent("readme.md"), encoding: .utf8),
+            "# Guide\nHello QuickZip"
+        )
+        XCTAssertEqual(
+            try String(contentsOf: dirDrop.outputURL.appendingPathComponent("notes.txt"), encoding: .utf8),
+            "nested notes"
+        )
+        try assertNoLeftoverStaging(in: dropDir)
+    }
 }

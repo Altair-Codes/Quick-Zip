@@ -2,17 +2,61 @@ import AppKit
 import Observation
 import SwiftUI
 
-// MARK: - Concentric Radii Hierarchy (Quick Suite Design System §2.2)
+// MARK: - Single-Source Token Aliases (Quick Suite Design System v2.0)
 
 enum QuickSuiteRadii {
-    /// Floating shell cards (sidebar, main workbench frames)
-    static let shell: CGFloat = 14
-    /// Popovers, panels, settings cards, Bento cards
-    static let panel: CGFloat = 12
-    /// Sidebar nav items, file rows, list rows
-    static let item: CGFloat = 8
-    /// Input boxes, small badges, shortcut caps
-    static let sm: CGFloat = 6
+    /// Floating shell cards (sidebar, unified main workbench container) — 14 pt
+    static let shell: CGFloat = QuickDesignTokens.Radii.shell
+    /// Popovers, panels, settings cards, Bento cards — 12 pt
+    static let panel: CGFloat = QuickDesignTokens.Radii.panel
+    /// Sidebar nav items, file rows, list rows, custom input containers — 8 pt
+    static let item: CGFloat = QuickDesignTokens.Radii.item
+    /// Small controls, shortcut caps, mini thumbnail frames — 6 pt
+    static let sm: CGFloat = QuickDesignTokens.Radii.sm
+    /// Capsules, segmented controls, Dynamic Island — 999 pt
+    static let pill: CGFloat = QuickDesignTokens.Radii.pill
+}
+
+enum QuickSuiteTypography {
+    /// Auxiliary caption / metadata — 11 pt
+    static let captionSize: CGFloat = QuickDesignTokens.Typography.caption
+    /// Standard body / form labels / buttons — 13 pt
+    static let bodySize: CGFloat = QuickDesignTokens.Typography.body
+    /// Section / card / sheet title — 15 pt
+    static let titleSize: CGFloat = QuickDesignTokens.Typography.title
+    /// Primary page title — 20 pt
+    static let pageTitleSize: CGFloat = QuickDesignTokens.Typography.pageTitle
+    /// Monospaced paths / versions / counters — 12 pt
+    static let monoSize: CGFloat = QuickDesignTokens.Typography.mono
+
+    static var caption: Font { QuickDesignTokens.Typography.captionFont }
+    static var body: Font { QuickDesignTokens.Typography.bodyFont }
+    static var bodyMedium: Font { QuickDesignTokens.Typography.bodyMediumFont }
+    static var title: Font { QuickDesignTokens.Typography.titleFont }
+    static var pageTitle: Font { QuickDesignTokens.Typography.pageTitleFont }
+    static var mono: Font { QuickDesignTokens.Typography.monoFont }
+}
+
+enum QuickSuiteGeometry {
+    static let titlebarHeight: CGFloat = QuickDesignTokens.Geometry.titlebarHeight
+    static let trafficLightCenterY: CGFloat = QuickDesignTokens.Geometry.trafficLightCenterY
+    static let trafficLightSafeLeading: CGFloat = QuickDesignTokens.Geometry.trafficLightSafeLeading
+    static let capsuleHeight: CGFloat = QuickDesignTokens.Geometry.capsuleHeight
+    static let capsuleButtonSize: CGFloat = QuickDesignTokens.Geometry.capsuleButtonSize
+    static let sidebarInset: CGFloat = QuickDesignTokens.Geometry.sidebarInset
+    /// Unified form left label column width across all workspaces & sheets — 96 pt
+    static let formLabelWidth: CGFloat = QuickDesignTokens.Geometry.formLabelWidth
+    /// Unified height for text fields, path pickers, and segmented controls — 32 pt
+    static let formControlHeight: CGFloat = QuickDesignTokens.Geometry.formControlHeight
+}
+
+enum QuickSuiteSprings {
+    /// Fast tactile spring (`0.22 / 0.10`) for button press, hover reveals, field validation recovery
+    static let snappy = QuickDesignTokens.Springs.snappy
+    /// Smooth sliding spring (`0.35 / 0.14`) for segmented slider, sidebar indicator, anchor scroll
+    static let gentle = QuickDesignTokens.Springs.gentle
+    /// Expressive spring (`0.42 / 0.22`) for Dynamic Island expansion, drop bounce, checkmark pop
+    static let bouncy = QuickDesignTokens.Springs.bouncy
 }
 
 // MARK: - Color Hex Helper
@@ -62,50 +106,73 @@ enum QuickSuiteAppearanceMode: String, Codable, CaseIterable, Identifiable, Send
 
 struct QuickSuitePalette: Equatable, Sendable {
     let preset: QuickSuiteThemePreset
-    let isDark: Bool
-    let canvasHex: UInt32
-    let surfaceHex: UInt32
-    let accentHex: UInt32
-    let textHex: UInt32
+    let tokens: QuickDesignTokens.Palette
 
-    var canvas: Color { Color(hex: canvasHex) }
-    var surface: Color { Color(hex: surfaceHex) }
-    var accent: Color { Color(hex: accentHex) }
-    var text: Color { Color(hex: textHex) }
+    var isDark: Bool { tokens.isDark }
 
-    /// High-contrast content surface for Bento cards so text stays crisp over ambient chrome.
+    // Canonical hex values (single-source from `QuickDesignTokens`)
+    var canvasHex: UInt32 { tokens.canvasHexValue }
+    var surfaceHex: UInt32 { tokens.surfaceHexValue }
+    var elevatedHex: UInt32 { tokens.elevatedHexValue }
+    var sidebarHex: UInt32 { tokens.sidebarHexValue }
+    var accentHex: UInt32 { tokens.accentHexValue }
+    var textHex: UInt32 { tokens.textHexValue }
+
+    // Core surface & ink colors
+    var canvas: Color { tokens.canvas }
+    var surface: Color { tokens.surface }
+    var elevated: Color { tokens.elevated }
+    var sidebar: Color { tokens.sidebar }
+    var accent: Color { tokens.accent }
+    var accentHover: Color { tokens.accentHover }
+    var onAccent: Color { tokens.onAccent }
+    var text: Color { tokens.text }
+    var secondaryText: Color { tokens.textSecondary }
+    var tertiaryText: Color { tokens.muted }
+
+    /// Translucent elevated content surface layered over system Material so content cards
+    /// and the floating sidebar belong to the same airy Liquid Glass system.
+    /// Daytime opacity is tuned to 82% (within the 78–85% v2.0 spec) with solid fallback under Reduce Transparency.
     var elevatedSurface: Color {
-        isDark ? Color(hex: surfaceHex, opacity: 0.94) : Color(hex: 0xFFFFFF, opacity: 0.92)
+        isDark
+            ? tokens.elevatedRGB.color(opacity: 0.86)
+            : tokens.elevatedRGB.color(opacity: 0.82)
     }
 
-    /// Readable ink on solid accent fills (dark ink on bright dark-mode accents for AAA contrast).
-    var onAccent: Color {
-        isDark ? Color(hex: 0x0B1218) : Color.white
-    }
+    // Dual-hue ambient backdrop tones
+    var ambientPrimary: Color { tokens.ambientPrimary }
+    var ambientSecondary: Color { tokens.ambientSecondary }
+    var ambientOpacityPrimary: Double { tokens.ambientOpacityPrimary }
+    var ambientOpacitySecondary: Double { tokens.ambientOpacitySecondary }
 
-    var secondaryText: Color {
-        Color(hex: textHex, opacity: isDark ? 0.72 : 0.65)
-    }
+    // Unified selection contract (accent 12% bg + accent text + 3pt left bar)
+    var selectionBg: Color { tokens.selectionBg }
+    var selectionFg: Color { tokens.selectionFg }
+    var selectionIndicator: Color { tokens.selectionIndicator }
 
-    var tertiaryText: Color {
-        Color(hex: textHex, opacity: isDark ? 0.50 : 0.45)
-    }
+    // Derived semantic colors harmonized per palette
+    var semantic: QuickDesignTokens.SemanticColors { tokens.semantic }
+    var success: QuickDesignTokens.SemanticColor { tokens.semantic.success }
+    var warning: QuickDesignTokens.SemanticColor { tokens.semantic.warning }
+    var danger: QuickDesignTokens.SemanticColor { tokens.semantic.danger }
+    var info: QuickDesignTokens.SemanticColor { tokens.semantic.info }
 
+    // Hairline borders, dividers & interactive fills
     var border: Color {
-        isDark ? Color.white.opacity(0.11) : Color(hex: 0x0F172A, opacity: 0.105)
+        tokens.borderBaseRGB.color(opacity: isDark ? 0.12 : 0.105)
     }
 
-    var subtleFill: Color {
-        isDark ? Color.white.opacity(0.065) : Color(hex: 0x0F172A, opacity: 0.042)
-    }
+    var controlBorder: Color { tokens.borderControl }
+    var subtleFill: Color { tokens.subtleFill }
+    var hoverFill: Color { tokens.hoverFill }
+    var divider: Color { tokens.divider }
 
-    var hoverFill: Color {
-        isDark ? Color.white.opacity(0.10) : Color(hex: 0x0F172A, opacity: 0.065)
-    }
-
-    var divider: Color {
-        isDark ? Color.white.opacity(0.09) : Color(hex: 0x0F172A, opacity: 0.08)
-    }
+    // Dynamic Island tokens
+    var islandBg: Color { tokens.islandBg }
+    var islandSolidBg: Color { tokens.islandSolidBg }
+    var islandBorder: Color { tokens.islandBorder }
+    var islandHighlight: Color { tokens.islandHighlight }
+    var islandText: Color { tokens.islandText }
 
     var topHighlightOpacity: Double {
         isDark ? 0.18 : 0.85
@@ -120,21 +187,23 @@ enum QuickSuiteThemePreset: String, Codable, CaseIterable, Identifiable, Sendabl
 
     var id: String { rawValue }
 
-    var displayName: String {
+    var tokenPresetID: QuickDesignTokens.PresetID {
         switch self {
-        case .classic: return "经典极简"
-        case .paperBasalt: return "暖纸玄武"
-        case .mossPine: return "青苔松夜"
-        case .glacierTide: return "冰岩深潮"
+        case .classic: return .classic
+        case .paperBasalt: return .paperBasalt
+        case .mossPine: return .mossPine
+        case .glacierTide: return .glacierTide
         }
     }
 
+    var displayName: String { tokenPresetID.displayName }
+
     var subtitle: String {
         switch self {
-        case .classic: return "苹果纸感与深邃炭灰"
-        case .paperBasalt: return "护眼长文写作阅读"
-        case .mossPine: return "笔记与代码开发"
-        case .glacierTide: return "冷静克制工具台"
+        case .classic: return "柔灰纸感与双层炭灰"
+        case .paperBasalt: return "护眼暖纸与玄武深夜"
+        case .mossPine: return "青苔笔记与松林深夜"
+        case .glacierTide: return "冰岩浅蓝与深海暗潮"
         }
     }
 
@@ -143,24 +212,10 @@ enum QuickSuiteThemePreset: String, Codable, CaseIterable, Identifiable, Sendabl
     }
 
     func palette(isDark: Bool) -> QuickSuitePalette {
-        switch (self, isDark) {
-        case (.classic, false):
-            return QuickSuitePalette(preset: self, isDark: false, canvasHex: 0xFFFFFF, surfaceHex: 0xF3F4F6, accentHex: 0x007AFF, textHex: 0x1D1D1F)
-        case (.classic, true):
-            return QuickSuitePalette(preset: self, isDark: true, canvasHex: 0x181A1E, surfaceHex: 0x22252C, accentHex: 0x4DA3FF, textHex: 0xE7EAF0)
-        case (.paperBasalt, false):
-            return QuickSuitePalette(preset: self, isDark: false, canvasHex: 0xFAF8F2, surfaceHex: 0xEFEADC, accentHex: 0x7A5D0F, textHex: 0x23211B)
-        case (.paperBasalt, true):
-            return QuickSuitePalette(preset: self, isDark: true, canvasHex: 0x15171A, surfaceHex: 0x1F2328, accentHex: 0xF0915A, textHex: 0xE8EAED)
-        case (.mossPine, false):
-            return QuickSuitePalette(preset: self, isDark: false, canvasHex: 0xF3F6EE, surfaceHex: 0xE4EBDA, accentHex: 0x386C2E, textHex: 0x1C2B1A)
-        case (.mossPine, true):
-            return QuickSuitePalette(preset: self, isDark: true, canvasHex: 0x0E1714, surfaceHex: 0x172420, accentHex: 0x5FC79A, textHex: 0xE3EEE8)
-        case (.glacierTide, false):
-            return QuickSuitePalette(preset: self, isDark: false, canvasHex: 0xF2F6F9, surfaceHex: 0xE1EAF0, accentHex: 0x1F6F8B, textHex: 0x142A36)
-        case (.glacierTide, true):
-            return QuickSuitePalette(preset: self, isDark: true, canvasHex: 0x0B1622, surfaceHex: 0x132434, accentHex: 0x4FB3D9, textHex: 0xE2EDF4)
-        }
+        QuickSuitePalette(
+            preset: self,
+            tokens: QuickDesignTokens.palette(for: tokenPresetID, isDark: isDark)
+        )
     }
 }
 
@@ -268,7 +323,7 @@ struct WindowAppearanceSyncView: NSViewRepresentable {
     }
 }
 
-// MARK: - Status Pill
+// MARK: - Exception-Only Status Pill (Palette-Derived Semantic Colors)
 
 enum QuickZipPillTone {
     case accent
@@ -276,125 +331,357 @@ enum QuickZipPillTone {
     case orange
     case neutral
     case red
+    case info
 
-    func foreground(isDark: Bool, palette: QuickSuitePalette) -> Color {
+    func foreground(palette: QuickSuitePalette) -> Color {
         switch self {
         case .accent: return palette.accent
-        case .green: return isDark ? Color(hex: 0x6EE7B7) : Color(red: 0.05, green: 0.46, blue: 0.28)
-        case .orange: return isDark ? Color(hex: 0xFBBF24) : Color(red: 0.68, green: 0.35, blue: 0.02)
+        case .green: return palette.success.fg
+        case .orange: return palette.warning.fg
         case .neutral: return palette.secondaryText
-        case .red: return isDark ? Color(hex: 0xFCA5A5) : Color(red: 0.72, green: 0.14, blue: 0.18)
+        case .red: return palette.danger.fg
+        case .info: return palette.info.fg
         }
     }
 
-    func background(isDark: Bool, palette: QuickSuitePalette) -> Color {
+    func background(palette: QuickSuitePalette) -> Color {
         switch self {
-        case .accent: return palette.accent.opacity(isDark ? 0.18 : 0.12)
-        case .green: return isDark ? Color(hex: 0x10B981, opacity: 0.20) : Color(red: 0.84, green: 0.96, blue: 0.90)
-        case .orange: return isDark ? Color(hex: 0xF59E0B, opacity: 0.20) : Color(red: 1.00, green: 0.93, blue: 0.82)
+        case .accent: return palette.selectionBg
+        case .green: return palette.success.bg
+        case .orange: return palette.warning.bg
         case .neutral: return palette.subtleFill
-        case .red: return isDark ? Color(hex: 0xEF4444, opacity: 0.22) : Color(red: 1.00, green: 0.87, blue: 0.88)
+        case .red: return palette.danger.bg
+        case .info: return palette.info.bg
+        }
+    }
+
+    func border(palette: QuickSuitePalette) -> Color {
+        switch self {
+        case .accent: return palette.accent.opacity(palette.isDark ? 0.24 : 0.18)
+        case .green: return palette.success.border
+        case .orange: return palette.warning.border
+        case .neutral: return palette.border
+        case .red: return palette.danger.border
+        case .info: return palette.info.border
         }
     }
 }
 
+/// Compact pill reserved strictly for actionable anomalies / security alerts (Badge Contract §5.2).
 struct QuickZipStatusPill: View {
     let text: String
     var tone: QuickZipPillTone = .accent
 
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.quickSuitePalette) private var palette
 
     var body: some View {
-        let isDark = colorScheme == .dark
         Text(text)
-            .font(.caption.weight(.medium))
+            .font(QuickSuiteTypography.caption)
             .monospacedDigit()
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
-            .foregroundStyle(tone.foreground(isDark: isDark, palette: palette))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 4)
-            .background(tone.background(isDark: isDark, palette: palette), in: Capsule())
+            .foregroundStyle(tone.foreground(palette: palette))
+            .padding(.horizontal, 9)
+            .padding(.vertical, 3.5)
+            .background(tone.background(palette: palette), in: Capsule())
             .overlay(
                 Capsule()
-                    .strokeBorder(
-                        (isDark ? Color.white : Color.black).opacity(tone == .neutral ? 0.06 : 0.04),
-                        lineWidth: 0.5
-                    )
+                    .strokeBorder(tone.border(palette: palette), lineWidth: 0.75)
             )
     }
 }
 
-// MARK: - Multi-Layer Liquid Glass Modifiers
+// MARK: - Three-Tier Liquid Glass Modifiers (capsule / sidebar / popover)
 
-/// True multi-layer liquid glass floating surface (used sparingly for sidebar & floating chrome, <= 5 on screen).
-struct QuickGlassCardModifier: ViewModifier {
+/// Unified three-tier Liquid Glass surface backed by `QuickDesignTokens.Glass`.
+/// - `capsule` (most transparent, ultraThin)
+/// - `sidebar` (medium, thin)
+/// - `popover` (most solid, regular)
+/// Respects macOS 26 `.glassEffect` when available, calibrates material on macOS 14–15,
+/// and degrades cleanly to opaque high-contrast surfaces under `accessibilityReduceTransparency`.
+struct QuickGlassTierModifier: ViewModifier {
+    let tier: QuickDesignTokens.GlassTier
+    let cornerRadius: CGFloat
+    var isCapsuleShape: Bool = false
+    var interactive: Bool = false
+
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.quickSuitePalette) private var palette
 
-    var cornerRadius: CGFloat = QuickSuiteRadii.shell
-
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         let isDark = colorScheme == .dark
-        let borderOpacity: Double = contrast == .increased
-            ? 0.35
-            : (isDark ? 0.12 : 0.105)
+        let highContrast = contrast == .increased
+        let spec = tier.spec
+        let borderOpacity = spec.borderOpacity(
+            isDark: isDark,
+            highContrast: highContrast,
+            reducedTransparency: reduceTransparency
+        )
+        let highlightOpacity = spec.topHighlightOpacity(
+            isDark: isDark,
+            reducedTransparency: reduceTransparency || highContrast
+        )
+        let rimHighlightOpacity = spec.rimHighlightOpacity(
+            isDark: isDark,
+            reducedTransparency: reduceTransparency || highContrast
+        )
 
-        content
-            .background {
-                if reduceTransparency {
-                    shape.fill(isDark ? palette.surface : palette.canvas)
-                } else {
-                    shape
-                        .fill(isDark ? .ultraThinMaterial : .regularMaterial)
-                        .overlay(
-                            shape.fill(palette.surface.opacity(isDark ? 0.52 : 0.44))
+        if isCapsuleShape {
+            capsuleBody(
+                content: content,
+                spec: spec,
+                isDark: isDark,
+                highContrast: highContrast,
+                borderOpacity: borderOpacity,
+                highlightOpacity: highlightOpacity,
+                rimHighlightOpacity: rimHighlightOpacity
+            )
+        } else {
+            roundedRectBody(
+                content: content,
+                spec: spec,
+                isDark: isDark,
+                highContrast: highContrast,
+                borderOpacity: borderOpacity,
+                highlightOpacity: highlightOpacity,
+                rimHighlightOpacity: rimHighlightOpacity
+            )
+        }
+    }
+
+    @ViewBuilder
+    private func capsuleBody(
+        content: Content,
+        spec: QuickDesignTokens.GlassTierSpec,
+        isDark: Bool,
+        highContrast: Bool,
+        borderOpacity: Double,
+        highlightOpacity: Double,
+        rimHighlightOpacity: Double
+    ) -> some View {
+        let borderWidth = spec.innerBorderWidth
+        if reduceTransparency || highContrast {
+            content
+                .background(spec.reducedTransparencyFill(palette: palette.tokens), in: Capsule())
+                .overlay(
+                    Capsule().strokeBorder(
+                        palette.tokens.borderBaseRGB.color(opacity: borderOpacity),
+                        lineWidth: borderWidth
+                    )
+                )
+        } else if #available(macOS 26.0, *) {
+            content
+                .glassEffect(interactive ? .regular.interactive() : .regular, in: .capsule)
+                .overlay(
+                    Capsule().strokeBorder(
+                        palette.tokens.borderBaseRGB.color(opacity: borderOpacity),
+                        lineWidth: borderWidth
+                    )
+                )
+                .overlay(
+                    Capsule()
+                        .inset(by: borderWidth)
+                        .strokeBorder(
+                            Color.white.opacity(rimHighlightOpacity),
+                            lineWidth: borderWidth
                         )
+                )
+                .overlay(
+                    Capsule()
+                        .inset(by: borderWidth)
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [Color.white.opacity(highlightOpacity), .clear],
+                                startPoint: .top,
+                                endPoint: .center
+                            ),
+                            lineWidth: borderWidth
+                        )
+                )
+        } else {
+            content
+                .background {
+                    Capsule()
+                        .fill(spec.material(isDark: isDark))
                         .overlay(
-                            shape.fill(
-                                LinearGradient(
-                                    colors: isDark
-                                        ? [.white.opacity(0.08), .white.opacity(0.02), .clear]
-                                        : [.white.opacity(0.54), .white.opacity(0.10), Color(hex: 0x0F172A, opacity: 0.025)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
+                            Capsule().fill(
+                                palette.tokens.tintColor(
+                                    for: spec.tintRole,
+                                    opacity: spec.tintOpacity(isDark: isDark)
                                 )
                             )
                         )
+                        .overlay(
+                            Capsule().fill(sheenGradient(isDark: isDark, tier: spec.tier))
+                        )
                 }
-            }
-            .overlay(
-                shape.strokeBorder(
-                    (isDark ? Color.white : Color(hex: 0x0F172A)).opacity(borderOpacity),
-                    lineWidth: 1
+                .overlay(
+                    Capsule().strokeBorder(
+                        palette.tokens.borderBaseRGB.color(opacity: borderOpacity),
+                        lineWidth: borderWidth
+                    )
                 )
-            )
-            .overlay(
-                shape.strokeBorder(
-                    LinearGradient(
-                        colors: [
-                            Color.white.opacity(reduceTransparency ? 0 : (isDark ? 0.18 : 0.85)),
-                            .clear,
-                        ],
-                        startPoint: .top,
-                        endPoint: .center
-                    ),
-                    lineWidth: 1
+                .overlay(
+                    Capsule()
+                        .inset(by: borderWidth)
+                        .strokeBorder(
+                            Color.white.opacity(rimHighlightOpacity),
+                            lineWidth: borderWidth
+                        )
                 )
-            )
-            .shadow(
-                color: Color.black.opacity(isDark ? 0.32 : 0.08),
-                radius: 12, x: 0, y: 5
-            )
+                .overlay(
+                    Capsule()
+                        .inset(by: borderWidth)
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [Color.white.opacity(highlightOpacity), .clear],
+                                startPoint: .top,
+                                endPoint: .center
+                            ),
+                            lineWidth: borderWidth
+                        )
+                )
+                .shadow(
+                    color: Color.black.opacity(spec.shadowOpacity(isDark: isDark)),
+                    radius: spec.shadowRadius,
+                    x: 0,
+                    y: spec.shadowY
+                )
+        }
+    }
+
+    @ViewBuilder
+    private func roundedRectBody(
+        content: Content,
+        spec: QuickDesignTokens.GlassTierSpec,
+        isDark: Bool,
+        highContrast: Bool,
+        borderOpacity: Double,
+        highlightOpacity: Double,
+        rimHighlightOpacity: Double
+    ) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let innerShape = RoundedRectangle(cornerRadius: max(0, cornerRadius - spec.innerBorderWidth), style: .continuous)
+        let borderWidth = spec.innerBorderWidth
+
+        if reduceTransparency || highContrast {
+            content
+                .background(spec.reducedTransparencyFill(palette: palette.tokens), in: shape)
+                .overlay(
+                    shape.strokeBorder(
+                        palette.tokens.borderBaseRGB.color(opacity: borderOpacity),
+                        lineWidth: borderWidth
+                    )
+                )
+        } else if #available(macOS 26.0, *), tier == .sidebar {
+            content
+                .glassEffect(.regular, in: .rect(cornerRadius: cornerRadius, style: .continuous))
+                .overlay(
+                    shape.strokeBorder(
+                        palette.tokens.borderBaseRGB.color(opacity: borderOpacity),
+                        lineWidth: borderWidth
+                    )
+                )
+                .overlay(
+                    innerShape
+                        .strokeBorder(
+                            Color.white.opacity(rimHighlightOpacity),
+                            lineWidth: borderWidth
+                        )
+                        .padding(borderWidth)
+                )
+                .overlay(
+                    innerShape
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [Color.white.opacity(highlightOpacity), .clear],
+                                startPoint: .top,
+                                endPoint: .center
+                            ),
+                            lineWidth: borderWidth
+                        )
+                        .padding(borderWidth)
+                )
+        } else {
+            content
+                .background {
+                    shape
+                        .fill(spec.material(isDark: isDark))
+                        .overlay(
+                            shape.fill(
+                                palette.tokens.tintColor(
+                                    for: spec.tintRole,
+                                    opacity: spec.tintOpacity(isDark: isDark)
+                                )
+                            )
+                        )
+                        .overlay(
+                            shape.fill(sheenGradient(isDark: isDark, tier: spec.tier))
+                        )
+                }
+                .overlay(
+                    shape.strokeBorder(
+                        palette.tokens.borderBaseRGB.color(opacity: borderOpacity),
+                        lineWidth: borderWidth
+                    )
+                )
+                .overlay(
+                    innerShape
+                        .strokeBorder(
+                            Color.white.opacity(rimHighlightOpacity),
+                            lineWidth: borderWidth
+                        )
+                        .padding(borderWidth)
+                )
+                .overlay(
+                    innerShape
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [Color.white.opacity(highlightOpacity), .clear],
+                                startPoint: .top,
+                                endPoint: .center
+                            ),
+                            lineWidth: borderWidth
+                        )
+                        .padding(borderWidth)
+                )
+                .shadow(
+                    color: Color.black.opacity(spec.shadowOpacity(isDark: isDark)),
+                    radius: spec.shadowRadius,
+                    x: 0,
+                    y: spec.shadowY
+                )
+        }
+    }
+
+    private func sheenGradient(isDark: Bool, tier: QuickDesignTokens.GlassTier) -> LinearGradient {
+        let lightTop: Double
+        let darkTop: Double
+        switch tier {
+        case .capsule:
+            lightTop = 0.68
+            darkTop = 0.16
+        case .sidebar:
+            lightTop = 0.62
+            darkTop = 0.12
+        case .popover:
+            lightTop = 0.56
+            darkTop = 0.10
+        }
+        return LinearGradient(
+            colors: isDark
+                ? [.white.opacity(darkTop), .white.opacity(0.03), .clear]
+                : [.white.opacity(lightTop), .white.opacity(0.11), palette.tokens.borderBaseRGB.color(opacity: 0.02)],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
     }
 }
 
-/// Crisp high-contrast inner Bento card with concentric radius, 1px diagonal top highlight,
-/// and outer dark edge — keeps body content legible with zero heavy stacked blur.
+/// Unified translucent content card (Bento / Settings / Workspace) layered over system material
+/// with 82% daytime elevated tint (86% dark elevated tint), 1px outer dark edge & top highlight.
 struct QuickZipBentoCardModifier: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -406,24 +693,28 @@ struct QuickZipBentoCardModifier: ViewModifier {
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         let isDark = colorScheme == .dark
-        let borderOpacity: Double = contrast == .increased
+        let highContrast = contrast == .increased
+        let borderOpacity: Double = highContrast
             ? 0.35
-            : (isDark ? 0.115 : 0.10)
+            : (isDark ? 0.12 : 0.10)
 
         content
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .background {
-                if reduceTransparency {
-                    shape.fill(isDark ? palette.surface : Color.white)
+                if reduceTransparency || highContrast {
+                    shape.fill(palette.elevated)
                 } else {
                     shape
-                        .fill(palette.elevatedSurface)
+                        .fill(isDark ? .ultraThinMaterial : .regularMaterial)
+                        .overlay(
+                            shape.fill(palette.elevatedSurface)
+                        )
                         .overlay(
                             shape.fill(
                                 LinearGradient(
                                     colors: isDark
-                                        ? [.white.opacity(0.045), .clear]
-                                        : [.white.opacity(0.55), Color(hex: 0x0F172A, opacity: 0.015)],
+                                        ? [.white.opacity(0.05), .clear]
+                                        : [.white.opacity(0.46), palette.tokens.borderBaseRGB.color(opacity: 0.014)],
                                     startPoint: .topLeading,
                                     endPoint: .bottomTrailing
                                 )
@@ -433,7 +724,7 @@ struct QuickZipBentoCardModifier: ViewModifier {
             }
             .overlay(
                 shape.strokeBorder(
-                    (isDark ? Color.white : Color(hex: 0x0F172A)).opacity(borderOpacity),
+                    palette.tokens.borderBaseRGB.color(opacity: borderOpacity),
                     lineWidth: 1
                 )
             )
@@ -441,7 +732,7 @@ struct QuickZipBentoCardModifier: ViewModifier {
                 shape.strokeBorder(
                     LinearGradient(
                         colors: [
-                            Color.white.opacity(reduceTransparency ? 0 : (isDark ? 0.14 : 0.88)),
+                            Color.white.opacity((reduceTransparency || highContrast) ? 0 : (isDark ? 0.14 : 0.86)),
                             .clear,
                         ],
                         startPoint: .top,
@@ -450,12 +741,15 @@ struct QuickZipBentoCardModifier: ViewModifier {
                     lineWidth: 1
                 )
             )
-            .shadow(color: Color.black.opacity(isDark ? 0.22 : 0.055), radius: 10, x: 0, y: 3)
+            .shadow(color: Color.black.opacity(isDark ? 0.24 : 0.055), radius: 10, x: 0, y: 3)
     }
 }
 
-/// Topbar capsule action group (`height: 32pt`, `padding: 2pt`, coaxial with traffic lights at `y = 24pt`).
-struct QuickGlassCapsuleGroupModifier: ViewModifier {
+/// True glass backdrop for macOS modal sheets (`ExtractSheet`, `PasswordSheet`, `NewArchiveSheet`)
+/// and popover windows (`MenuBarPanelView`), mapped to the `popover` glass tier.
+struct QuickSheetGlassBackdropModifier: ViewModifier {
+    var cornerRadius: CGFloat = 0
+
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
@@ -464,69 +758,75 @@ struct QuickGlassCapsuleGroupModifier: ViewModifier {
     func body(content: Content) -> some View {
         let isDark = colorScheme == .dark
         let highContrast = contrast == .increased
-        let base = content
-            .padding(2)
-            .frame(height: 32)
+        let spec = QuickDesignTokens.Glass.popover
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
 
-        if reduceTransparency || highContrast {
-            base
-                .background(isDark ? palette.surface : Color.white, in: Capsule())
-                .overlay(
-                    Capsule().strokeBorder(
-                        (isDark ? Color.white : Color.black).opacity(highContrast ? 0.35 : 0.16),
-                        lineWidth: 1
-                    )
-                )
-        } else if #available(macOS 26.0, *) {
-            base
-                .glassEffect(.regular.interactive(), in: .capsule)
-                .overlay(
-                    Capsule().strokeBorder(
-                        LinearGradient(
-                            colors: [
-                                Color.white.opacity(isDark ? 0.18 : 0.82),
-                                .clear,
-                            ],
-                            startPoint: .top,
-                            endPoint: .center
-                        ),
-                        lineWidth: 0.75
-                    )
-                )
-        } else {
-            base
-                .background {
-                    Capsule()
-                        .fill(isDark ? .ultraThinMaterial : .regularMaterial)
-                        .overlay(
-                            Capsule().fill(
-                                isDark
-                                    ? Color(red: 36 / 255, green: 39 / 255, blue: 48 / 255, opacity: 0.74)
-                                    : Color.white.opacity(0.72)
+        content
+            .background {
+                if reduceTransparency || highContrast {
+                    shape.fill(spec.reducedTransparencyFill(palette: palette.tokens))
+                } else {
+                    ZStack {
+                        shape.fill(spec.material(isDark: isDark))
+                        shape.fill(
+                            palette.tokens.tintColor(
+                                for: spec.tintRole,
+                                opacity: isDark ? 0.62 : 0.58
                             )
                         )
+                        shape.fill(
+                            LinearGradient(
+                                colors: [
+                                    palette.ambientPrimary.opacity(isDark ? 0.10 : 0.06),
+                                    .clear,
+                                    palette.ambientSecondary.opacity(isDark ? 0.08 : 0.045),
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        shape.fill(
+                            LinearGradient(
+                                colors: isDark
+                                    ? [.white.opacity(0.06), .clear]
+                                    : [.white.opacity(0.45), .clear],
+                                startPoint: .top,
+                                endPoint: .center
+                            )
+                        )
+                    }
                 }
-                .overlay(
-                    Capsule().strokeBorder(
-                        (isDark ? Color.white : Color(hex: 0x0F172A)).opacity(isDark ? 0.11 : 0.105),
-                        lineWidth: 1
-                    )
+            }
+            .overlay(
+                shape.strokeBorder(
+                    LinearGradient(
+                        colors: [
+                            Color.white.opacity((reduceTransparency || highContrast) ? 0 : spec.topHighlightOpacity(isDark: isDark)),
+                            .clear,
+                        ],
+                        startPoint: .top,
+                        endPoint: .center
+                    ),
+                    lineWidth: cornerRadius > 0 ? 1 : 0.75
                 )
-                .overlay(
-                    Capsule().strokeBorder(
-                        LinearGradient(
-                            colors: [
-                                Color.white.opacity(isDark ? 0.14 : 0.88),
-                                .clear,
-                            ],
-                            startPoint: .top,
-                            endPoint: .center
-                        ),
-                        lineWidth: 1
-                    )
+            )
+    }
+}
+
+/// Topbar capsule action group (`height: 32pt`, `padding: 2pt`, coaxial with traffic lights at `y = 24pt`).
+struct QuickGlassCapsuleGroupModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .padding(2)
+            .frame(height: QuickSuiteGeometry.capsuleHeight)
+            .modifier(
+                QuickGlassTierModifier(
+                    tier: .capsule,
+                    cornerRadius: QuickSuiteRadii.pill,
+                    isCapsuleShape: true,
+                    interactive: true
                 )
-                .shadow(color: Color.black.opacity(isDark ? 0.28 : 0.08), radius: 8, x: 0, y: 3)
-        }
+            )
     }
 }
 
@@ -535,23 +835,21 @@ struct QuickDynamicIslandModifier: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.quickSuitePalette) private var palette
 
     func body(content: Content) -> some View {
         let isDark = colorScheme == .dark
         let highContrast = contrast == .increased
-        let inkFill = isDark
-            ? Color(red: 18 / 255, green: 20 / 255, blue: 26 / 255, opacity: reduceTransparency ? 1.0 : 0.90)
-            : Color(red: 23 / 255, green: 25 / 255, blue: 31 / 255, opacity: reduceTransparency ? 1.0 : 0.88)
 
         content
-            .foregroundStyle(Color.white.opacity(0.95))
+            .foregroundStyle(palette.islandText)
             .background {
                 if reduceTransparency || highContrast {
-                    Capsule().fill(Color(red: 20 / 255, green: 22 / 255, blue: 28 / 255))
+                    Capsule().fill(palette.islandSolidBg)
                 } else {
                     Capsule()
                         .fill(.ultraThinMaterial)
-                        .overlay(Capsule().fill(inkFill))
+                        .overlay(Capsule().fill(palette.islandBg))
                         .overlay(
                             Capsule().fill(
                                 LinearGradient(
@@ -572,7 +870,7 @@ struct QuickDynamicIslandModifier: ViewModifier {
             .overlay(
                 Capsule().strokeBorder(
                     LinearGradient(
-                        colors: [Color.white.opacity(reduceTransparency ? 0 : 0.24), .clear],
+                        colors: [palette.islandHighlight.opacity(reduceTransparency ? 0 : 1.0), .clear],
                         startPoint: .top,
                         endPoint: .center
                     ),
@@ -583,9 +881,281 @@ struct QuickDynamicIslandModifier: ViewModifier {
     }
 }
 
+// MARK: - Horizontal Shake Effect (Form Validation & Failure Capsule)
+
+/// Damped horizontal shake effect respecting `accessibilityReduceMotion` at call sites.
+/// - Form field validation error: `amplitude: 4, shakes: 1`
+/// - Task failure capsule: `amplitude: 4, shakes: 2`
+struct QuickZipHorizontalShakeEffect: GeometryEffect {
+    var amplitude: CGFloat = QuickDesignTokens.Motion.errorShakeOffset
+    var shakes: CGFloat = 1
+    var animatableData: CGFloat
+
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        let fraction = animatableData - floor(animatableData)
+        guard fraction > 0.0001 && fraction < 0.9999 else {
+            return ProjectionTransform(.identity)
+        }
+        let decay = 1.0 - fraction * 0.25
+        let xOffset = amplitude * decay * sin(fraction * .pi * 2.0 * shakes)
+        return ProjectionTransform(CGAffineTransform(translationX: xOffset, y: 0))
+    }
+}
+
+// MARK: - Unified Form Controls (96 pt Label / 32 pt Control Height)
+
+/// Unified `32 pt` custom rounded input field replacing raw `.roundedBorder` text boxes.
+/// Supports optional secure mode, trailing accessory, focus accent border, red error border,
+/// and 1× horizontal shake when `shakeTrigger` increments.
+struct QuickZipInputField: View {
+    let placeholder: String
+    @Binding var text: String
+    var isSecure: Bool = false
+    var isError: Bool = false
+    var shakeTrigger: Int = 0
+    var monospaced: Bool = false
+    var isDisabled: Bool = false
+    var autoFocus: Bool = false
+    var onSubmit: (() -> Void)? = nil
+
+    @FocusState private var isFocused: Bool
+    @Environment(\.quickSuitePalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: QuickSuiteRadii.item, style: .continuous)
+        let strokeColor: Color = isError
+            ? palette.danger.fg
+            : (isFocused ? palette.accent : palette.controlBorder)
+        let lineWidth: CGFloat = (isError || isFocused) ? 1.5 : 1.0
+
+        Group {
+            if isSecure {
+                SecureField(placeholder, text: $text)
+            } else {
+                TextField(placeholder, text: $text)
+            }
+        }
+        .textFieldStyle(.plain)
+        .font(monospaced ? QuickSuiteTypography.mono : QuickSuiteTypography.body)
+        .foregroundStyle(isDisabled ? palette.tertiaryText : palette.text)
+        .focused($isFocused)
+        .disabled(isDisabled)
+        .onSubmit {
+            onSubmit?()
+        }
+        .onAppear {
+            if autoFocus {
+                DispatchQueue.main.async {
+                    isFocused = true
+                }
+            }
+        }
+        .padding(.horizontal, 11)
+        .frame(height: QuickSuiteGeometry.formControlHeight)
+        .background(
+            isError ? palette.danger.bg.opacity(0.6) : palette.subtleFill,
+            in: shape
+        )
+        .overlay(
+            shape.strokeBorder(strokeColor, lineWidth: lineWidth)
+        )
+        .modifier(
+            QuickZipHorizontalShakeEffect(
+                amplitude: 4,
+                shakes: 1,
+                animatableData: reduceMotion ? 0 : CGFloat(shakeTrigger)
+            )
+        )
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: shakeTrigger)
+        .animation(QuickSuiteSprings.snappy.animation(reduceMotion: reduceMotion), value: isError)
+        .animation(QuickSuiteSprings.snappy.animation(reduceMotion: reduceMotion), value: isFocused)
+    }
+}
+
+/// Unified `32 pt` numeric input box (e.g. custom split MB) matching `QuickZipInputField`.
+struct QuickZipNumberField: View {
+    let placeholder: String
+    @Binding var value: Int
+    var isError: Bool = false
+    var shakeTrigger: Int = 0
+
+    @FocusState private var isFocused: Bool
+    @Environment(\.quickSuitePalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: QuickSuiteRadii.item, style: .continuous)
+        let strokeColor: Color = isError
+            ? palette.danger.fg
+            : (isFocused ? palette.accent : palette.controlBorder)
+
+        TextField(placeholder, value: $value, format: .number)
+            .textFieldStyle(.plain)
+            .font(QuickSuiteTypography.body.monospacedDigit())
+            .foregroundStyle(palette.text)
+            .focused($isFocused)
+            .padding(.horizontal, 10)
+            .frame(height: QuickSuiteGeometry.formControlHeight)
+            .background(
+                isError ? palette.danger.bg.opacity(0.6) : palette.subtleFill,
+                in: shape
+            )
+            .overlay(
+                shape.strokeBorder(strokeColor, lineWidth: (isError || isFocused) ? 1.5 : 1.0)
+            )
+            .modifier(
+                QuickZipHorizontalShakeEffect(
+                    amplitude: 4,
+                    shakes: 1,
+                    animatableData: reduceMotion ? 0 : CGFloat(shakeTrigger)
+                )
+            )
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: shakeTrigger)
+            .animation(QuickSuiteSprings.snappy.animation(reduceMotion: reduceMotion), value: isFocused)
+    }
+}
+
+/// Unified `32 pt` custom path display bar paired with a `32 pt` button.
+struct QuickZipPathPickerBar: View {
+    let displayPath: String
+    let isSelected: Bool
+    var isError: Bool = false
+    var shakeTrigger: Int = 0
+    let buttonTitle: String
+    let onChoose: () -> Void
+
+    @Environment(\.quickSuitePalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: QuickSuiteRadii.item, style: .continuous)
+        HStack(spacing: 8) {
+            HStack(spacing: 7) {
+                Image(systemName: "folder.fill")
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(isError ? palette.danger.fg : (isSelected ? palette.accent : palette.secondaryText))
+                Text(displayPath)
+                    .font(QuickSuiteTypography.body)
+                    .foregroundStyle(isSelected ? palette.text : palette.secondaryText)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            .padding(.horizontal, 11)
+            .frame(maxWidth: .infinity, minHeight: QuickSuiteGeometry.formControlHeight, maxHeight: QuickSuiteGeometry.formControlHeight, alignment: .leading)
+            .background(
+                isError ? palette.danger.bg.opacity(0.6) : palette.subtleFill,
+                in: shape
+            )
+            .overlay(
+                shape.strokeBorder(
+                    isError ? palette.danger.fg : palette.controlBorder,
+                    lineWidth: isError ? 1.5 : 1.0
+                )
+            )
+            .modifier(
+                QuickZipHorizontalShakeEffect(
+                    amplitude: 4,
+                    shakes: 1,
+                    animatableData: reduceMotion ? 0 : CGFloat(shakeTrigger)
+                )
+            )
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: shakeTrigger)
+            .animation(QuickSuiteSprings.snappy.animation(reduceMotion: reduceMotion), value: isError)
+
+            Button(buttonTitle) {
+                onChoose()
+            }
+            .buttonStyle(QuickZipSecondaryPillButtonStyle(fixedHeight: QuickSuiteGeometry.formControlHeight))
+        }
+    }
+}
+
+/// Restrained 4-segment password strength indicator bar using palette-derived semantic colors.
+struct QuickZipPasswordStrengthBar: View {
+    let password: String
+
+    @Environment(\.quickSuitePalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    enum StrengthLevel: Int {
+        case empty = 0
+        case weak = 1
+        case fair = 2
+        case good = 3
+        case strong = 4
+
+        var label: String {
+            switch self {
+            case .empty: return "未输入"
+            case .weak: return "弱"
+            case .fair: return "一般"
+            case .good: return "良好"
+            case .strong: return "强"
+            }
+        }
+
+        func color(in palette: QuickSuitePalette) -> Color {
+            switch self {
+            case .empty: return palette.tertiaryText
+            case .weak: return palette.danger.fg
+            case .fair: return palette.warning.fg
+            case .good: return palette.info.fg
+            case .strong: return palette.success.fg
+            }
+        }
+    }
+
+    static func evaluate(_ password: String) -> StrengthLevel {
+        guard !password.isEmpty else { return .empty }
+        var score = 0
+        if password.count >= 6 { score += 1 }
+        if password.count >= 10 { score += 1 }
+        let hasLower = password.rangeOfCharacter(from: .lowercaseLetters) != nil
+        let hasUpper = password.rangeOfCharacter(from: .uppercaseLetters) != nil
+        let hasDigit = password.rangeOfCharacter(from: .decimalDigits) != nil
+        let hasSymbol = password.rangeOfCharacter(from: CharacterSet.alphanumerics.inverted) != nil
+        let classes = [hasLower, hasUpper, hasDigit, hasSymbol].filter { $0 }.count
+        if classes >= 2 { score += 1 }
+        if classes >= 3 && password.count >= 8 { score += 1 }
+        if password.count < 6 { return .weak }
+        switch score {
+        case 0...1: return .weak
+        case 2: return .fair
+        case 3: return .good
+        default: return .strong
+        }
+    }
+
+    var body: some View {
+        let level = Self.evaluate(password)
+        let activeColor = level.color(in: palette)
+
+        HStack(spacing: 8) {
+            HStack(spacing: 4) {
+                ForEach(1...4, id: \.self) { idx in
+                    Capsule()
+                        .fill(idx <= level.rawValue ? activeColor : palette.subtleFill)
+                        .frame(height: 3.5)
+                }
+            }
+            .frame(maxWidth: 148)
+
+            Text(level == .empty ? "密码强度：未输入" : "密码强度：\(level.label)")
+                .font(QuickSuiteTypography.caption)
+                .foregroundStyle(level == .empty ? palette.tertiaryText : activeColor)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+        }
+        .animation(QuickSuiteSprings.snappy.animation(reduceMotion: reduceMotion), value: level.rawValue)
+    }
+}
+
 // MARK: - Pressable Pill & Icon Button Styles
 
 struct QuickZipPrimaryPillButtonStyle: ButtonStyle {
+    var fixedHeight: CGFloat? = nil
+
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.quickSuitePalette) private var palette
@@ -593,15 +1163,16 @@ struct QuickZipPrimaryPillButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed && isEnabled
         configuration.label
-            .font(.callout.weight(.medium))
+            .font(QuickSuiteTypography.bodyMedium)
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
             .foregroundStyle(palette.onAccent.opacity(isEnabled ? 1.0 : 0.72))
             .padding(.horizontal, 15)
-            .padding(.vertical, 7)
+            .padding(.vertical, fixedHeight == nil ? 7 : 0)
+            .frame(height: fixedHeight)
             .background(
-                palette.accent
-                    .opacity(isEnabled ? (pressed ? 0.84 : 1.0) : 0.42),
+                (pressed ? palette.accentHover : palette.accent)
+                    .opacity(isEnabled ? 1.0 : 0.42),
                 in: Capsule()
             )
             .overlay(
@@ -614,12 +1185,14 @@ struct QuickZipPrimaryPillButtonStyle: ButtonStyle {
                     lineWidth: 0.75
                 )
             )
-            .scaleEffect(pressed && !reduceMotion ? 0.96 : 1.0)
-            .animation(reduceMotion ? nil : .spring(duration: 0.18, bounce: 0.15), value: configuration.isPressed)
+            .scaleEffect(pressed && !reduceMotion ? QuickDesignTokens.Motion.pressScale : 1.0)
+            .animation(QuickSuiteSprings.snappy.animation(reduceMotion: reduceMotion), value: configuration.isPressed)
     }
 }
 
 struct QuickZipSecondaryPillButtonStyle: ButtonStyle {
+    var fixedHeight: CGFloat? = nil
+
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -629,18 +1202,19 @@ struct QuickZipSecondaryPillButtonStyle: ButtonStyle {
         let pressed = configuration.isPressed && isEnabled
         let isDark = colorScheme == .dark
         configuration.label
-            .font(.callout.weight(.medium))
+            .font(QuickSuiteTypography.bodyMedium)
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
             .foregroundStyle(isEnabled ? palette.text : palette.tertiaryText)
             .padding(.horizontal, 14)
-            .padding(.vertical, 7)
+            .padding(.vertical, fixedHeight == nil ? 7 : 0)
+            .frame(height: fixedHeight)
             .background(
-                palette.subtleFill.opacity(pressed ? 1.6 : 1.0),
+                (pressed ? palette.hoverFill : palette.subtleFill),
                 in: Capsule()
             )
             .overlay(
-                Capsule().strokeBorder(palette.border, lineWidth: 1)
+                Capsule().strokeBorder(palette.controlBorder, lineWidth: 1)
             )
             .overlay(
                 Capsule().strokeBorder(
@@ -652,8 +1226,8 @@ struct QuickZipSecondaryPillButtonStyle: ButtonStyle {
                     lineWidth: 0.75
                 )
             )
-            .scaleEffect(pressed && !reduceMotion ? 0.96 : 1.0)
-            .animation(reduceMotion ? nil : .spring(duration: 0.18, bounce: 0.15), value: configuration.isPressed)
+            .scaleEffect(pressed && !reduceMotion ? QuickDesignTokens.Motion.pressScale : 1.0)
+            .animation(QuickSuiteSprings.snappy.animation(reduceMotion: reduceMotion), value: configuration.isPressed)
     }
 }
 
@@ -668,22 +1242,57 @@ struct QuickTopBarIconButtonStyle: ButtonStyle {
         configuration.label
             .font(.system(size: 14, weight: .medium))
             .foregroundStyle(isActive ? palette.accent : palette.text.opacity(isHovered ? 1.0 : 0.80))
-            .frame(width: 28, height: 28)
+            .frame(width: QuickSuiteGeometry.capsuleButtonSize, height: QuickSuiteGeometry.capsuleButtonSize)
             .background(
                 Circle().fill(
                     isActive
-                        ? palette.accent.opacity(0.14)
+                        ? palette.selectionBg
                         : (isHovered ? palette.hoverFill : Color.clear)
                 )
             )
             .contentShape(Circle())
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.94 : 1.0)
-            .animation(reduceMotion ? nil : .spring(duration: 0.18, bounce: 0.15), value: configuration.isPressed)
+            .animation(QuickSuiteSprings.snappy.animation(reduceMotion: reduceMotion), value: configuration.isPressed)
             .onHover { isHovered = $0 }
     }
 }
 
-// MARK: - Interruptible Spring Segmented Capsule
+/// Interactive row style for MenuBarPanelView and popovers with smooth hover highlight & tactile press.
+struct QuickPopoverRowButtonStyle: ButtonStyle {
+    var bordered: Bool = false
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.quickSuitePalette) private var palette
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var isHovered = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: QuickSuiteRadii.item, style: .continuous)
+        let activeFill: Color = {
+            if !isEnabled { return bordered ? palette.subtleFill.opacity(0.6) : Color.clear }
+            if configuration.isPressed { return palette.selectionBg }
+            if isHovered { return palette.hoverFill }
+            return bordered ? palette.subtleFill : Color.clear
+        }()
+
+        configuration.label
+            .background(activeFill, in: shape)
+            .overlay(
+                shape.strokeBorder(
+                    bordered ? (isHovered && isEnabled ? palette.controlBorder : palette.border) : Color.clear,
+                    lineWidth: bordered ? 0.75 : 0
+                )
+            )
+            .contentShape(shape)
+            .opacity(isEnabled ? 1.0 : 0.55)
+            .scaleEffect(configuration.isPressed && isEnabled && !reduceMotion ? 0.98 : 1.0)
+            .animation(QuickSuiteSprings.snappy.animation(reduceMotion: reduceMotion), value: configuration.isPressed)
+            .animation(QuickSuiteSprings.snappy.animation(reduceMotion: reduceMotion), value: isHovered)
+            .onHover { isHovered = $0 }
+    }
+}
+
+// MARK: - Interruptible Spring Segmented Capsule (Strict 32 pt Height)
 
 struct QuickSpringSegmentItem<Value: Hashable>: Identifiable {
     let value: Value
@@ -711,7 +1320,7 @@ struct QuickSpringSegmentedControl<Value: Hashable>: View {
                 let isSelected = selection == item.value
                 Button {
                     guard !isDisabled, selection != item.value else { return }
-                    withAnimation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0.14)) {
+                    withAnimation(QuickSuiteSprings.gentle.animation(reduceMotion: reduceMotion)) {
                         selection = item.value
                     }
                 } label: {
@@ -731,15 +1340,14 @@ struct QuickSpringSegmentedControl<Value: Hashable>: View {
                             : (isSelected ? palette.text : palette.secondaryText)
                     )
                     .padding(.horizontal, 12)
-                    .padding(.vertical, 5)
-                    .frame(maxWidth: expandFullWidth ? .infinity : nil)
+                    .frame(maxWidth: expandFullWidth ? .infinity : nil, maxHeight: .infinity)
                     .background {
                         if isSelected {
                             Capsule()
-                                .fill(isDark ? Color.white.opacity(0.16) : Color.white)
+                                .fill(isDark ? Color.white.opacity(0.16) : palette.elevated)
                                 .overlay(
                                     Capsule().strokeBorder(
-                                        (isDark ? Color.white : Color(hex: 0x0F172A)).opacity(isDark ? 0.14 : 0.08),
+                                        palette.tokens.borderBaseRGB.color(opacity: isDark ? 0.14 : 0.08),
                                         lineWidth: 0.75
                                     )
                                 )
@@ -765,9 +1373,10 @@ struct QuickSpringSegmentedControl<Value: Hashable>: View {
             }
         }
         .padding(2.5)
+        .frame(height: QuickSuiteGeometry.formControlHeight)
         .background(palette.subtleFill, in: Capsule())
         .overlay(
-            Capsule().strokeBorder(palette.border, lineWidth: 1)
+            Capsule().strokeBorder(palette.controlBorder, lineWidth: 1)
         )
         .accessibilityElement(children: .contain)
         .opacity(isDisabled ? 0.65 : 1.0)
@@ -781,12 +1390,23 @@ extension View {
         modifier(QuickZipBentoCardModifier(cornerRadius: cornerRadius))
     }
 
-    func quickZipGlassSurface(cornerRadius: CGFloat = QuickSuiteRadii.shell) -> some View {
-        modifier(QuickGlassCardModifier(cornerRadius: cornerRadius))
+    func quickZipGlassSurface(
+        tier: QuickDesignTokens.GlassTier = .sidebar,
+        cornerRadius: CGFloat = QuickSuiteRadii.shell
+    ) -> some View {
+        modifier(QuickGlassTierModifier(tier: tier, cornerRadius: cornerRadius, isCapsuleShape: false, interactive: false))
+    }
+
+    func quickZipGlassCapsule(interactive: Bool = false) -> some View {
+        modifier(QuickGlassTierModifier(tier: .capsule, cornerRadius: QuickSuiteRadii.pill, isCapsuleShape: true, interactive: interactive))
     }
 
     func quickZipGlassCapsuleGroup() -> some View {
         modifier(QuickGlassCapsuleGroupModifier())
+    }
+
+    func quickZipSheetGlass(cornerRadius: CGFloat = 0) -> some View {
+        modifier(QuickSheetGlassBackdropModifier(cornerRadius: cornerRadius))
     }
 
     func quickZipDynamicIsland() -> some View {

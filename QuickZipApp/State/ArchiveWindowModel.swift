@@ -49,6 +49,7 @@ enum ActiveSheet: Identifiable, Equatable {
 @Observable
 final class ArchiveWindowModel {
     let windowID = UUID()
+    let previewService = ArchivePreviewService()
 
     // Opened archive state
     private(set) var archiveURL: URL?
@@ -57,6 +58,9 @@ final class ArchiveWindowModel {
     private(set) var allEntries: [ArchiveEntry] = []
     private(set) var isLoadingArchive = false
     private(set) var loadErrorMessage: String?
+
+    /// Cached archive password within the current opened session (cleared immediately when closing/switching).
+    @ObservationIgnored private var sessionPreviewPassword: String? = nil
 
     // Directory tree & browsing state
     private(set) var rootFolderNodes: [FolderNode] = []
@@ -169,8 +173,11 @@ final class ArchiveWindowModel {
         loadTask?.cancel()
         searchTask?.cancel()
 
-        // Release previous archive's security scope if opening a different file
+        // Release previous archive's security scope & QuickLook preview files if opening a different file
         if securityScopedURL != url {
+            QuickLookPreviewCoordinator.shared.closeIfOwned(by: previewService)
+            previewService.cleanupSession()
+            sessionPreviewPassword = nil
             if let old = securityScopedURL {
                 old.stopAccessingSecurityScopedResource()
                 securityScopedURL = nil
@@ -178,6 +185,9 @@ final class ArchiveWindowModel {
             if url.startAccessingSecurityScopedResource() {
                 securityScopedURL = url
             }
+        } else if isEncodingSwitch {
+            QuickLookPreviewCoordinator.shared.closeIfOwned(by: previewService)
+            previewService.cleanupSession()
         }
 
         archiveURL = url
@@ -275,11 +285,227 @@ final class ArchiveWindowModel {
         activeSheet = .extract(preferSelected: preferSelected && canExtractSelected)
     }
 
+    // MARK: - Selection Resolution, QuickLook Preview & Drag-Out Helpers
+
+    func rows(for ids: Set<UInt64>) -> [ArchiveTableRow] {
+        guard !ids.isEmpty else { return [] }
+        let matched = visibleRows.filter { ids.contains($0.id) }
+        if !matched.isEmpty {
+            return matched
+        }
+        return allSearchableRows.filter { ids.contains($0.id) }
+    }
+
+    /// Splits a set of selected rows into real file entry IDs and relative directory paths
+    /// (covering implicit synthetic directories whose IDs do not exist in the raw archive stream).
+    func splitExtractionSelection(for ids: Set<UInt64>) -> (entryIDs: Set<UInt64>, directoryPaths: Set<String>) {
+        let selected = rows(for: ids)
+        var fileIDs: Set<UInt64> = []
+        var dirPaths: Set<String> = []
+        for row in selected {
+            if row.kind == .directory {
+                dirPaths.insert(row.relativePath)
+            } else {
+                fileIDs.insert(row.id)
+            }
+        }
+        return (fileIDs, dirPaths)
+    }
+
+    /// Computes a clean drag-out prefix strip so dragged entries land directly in Finder without
+    /// duplicating parent folder hierarchy.
+    func dragOutStripPrefix(for rows: [ArchiveTableRow]) -> String? {
+        guard !rows.isEmpty else { return nil }
+        let parents = Set(rows.map(\.parentDirectory))
+        if parents.count == 1, let onlyParent = parents.first, !onlyParent.isEmpty {
+            return onlyParent
+        }
+        return nil
+    }
+
+    /// Triggers native QuickLook preview for `row` (or currently selected single row if `row == nil`).
+    /// If QuickLook is already open on the same entry and `toggleIfSame` is true (Spacebar), closes it.
+    func quickLookPreview(row explicitRow: ArchiveTableRow? = nil, toggleIfSame: Bool = false) {
+        guard let archiveURL, let inspection else { return }
+        guard inspection.canBrowseEntries else { return }
+
+        let targetRow: ArchiveTableRow?
+        if let explicitRow {
+            targetRow = explicitRow
+        } else if selectedEntryIDs.count == 1, let id = selectedEntryIDs.first {
+            targetRow = visibleRows.first(where: { $0.id == id }) ?? allSearchableRows.first(where: { $0.id == id })
+        } else if selectedEntryIDs.count > 1 {
+            QuickZipSettingsStore.shared.showBanner("请选择单个文件进行快速预览。", isError: false)
+            return
+        } else {
+            return
+        }
+
+        guard let row = targetRow else { return }
+
+        if row.kind == .directory {
+            QuickZipSettingsStore.shared.showBanner(ArchivePreviewService.PreviewError.directoryNotPreviewable.userMessage, isError: false)
+            return
+        }
+
+        if toggleIfSame,
+           QuickLookPreviewCoordinator.shared.isPanelVisible,
+           previewService.activePreviewEntryID == row.id {
+            QuickLookPreviewCoordinator.shared.closeIfOwned(by: previewService)
+            return
+        }
+
+        if !inspection.canExtractAll {
+            QuickZipSettingsStore.shared.showBanner(L10n.text("error.unsupported_format"), isError: true)
+            return
+        }
+
+        if let declaredSize = row.size, declaredSize >= 0, UInt64(declaredSize) > previewService.maxPreviewBytes {
+            QuickZipSettingsStore.shared.showBanner(
+                ArchivePreviewService.PreviewError.entryTooLarge(
+                    actualBytes: UInt64(declaredSize),
+                    limitBytes: previewService.maxPreviewBytes
+                ).userMessage,
+                isError: true
+            )
+            return
+        }
+
+        performPreviewExtraction(archiveURL: archiveURL, row: row, password: sessionPreviewPassword, onlyUpdateIfVisible: false)
+    }
+
+    /// Dynamically refreshes an already-open QuickLook panel when the user arrows to another file row.
+    func refreshQuickLookForSelectionIfVisible() {
+        guard QuickLookPreviewCoordinator.shared.isPanelVisible,
+              let archiveURL,
+              selectedEntryIDs.count == 1,
+              let id = selectedEntryIDs.first,
+              let row = visibleRows.first(where: { $0.id == id }),
+              row.kind == .file,
+              previewService.activePreviewEntryID != row.id else {
+            return
+        }
+        performPreviewExtraction(archiveURL: archiveURL, row: row, password: sessionPreviewPassword, onlyUpdateIfVisible: true)
+    }
+
+    private func performPreviewExtraction(
+        archiveURL: URL,
+        row: ArchiveTableRow,
+        password: String?,
+        onlyUpdateIfVisible: Bool
+    ) {
+        let encoding = selectedEncoding
+        let config = QuickZipSettingsStore.shared.engineConfig
+        let ownerWindowID = windowID
+
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let previewURL = try await self.previewService.extractEntryForPreview(
+                    archiveURL: archiveURL,
+                    row: row,
+                    encoding: encoding,
+                    password: password,
+                    engineConfig: config
+                )
+                guard self.archiveURL == archiveURL else { return }
+                if let password, !password.isEmpty {
+                    self.sessionPreviewPassword = password
+                }
+                if onlyUpdateIfVisible {
+                    QuickLookPreviewCoordinator.shared.updateIfVisible(
+                        url: previewURL,
+                        title: row.displayName,
+                        ownerService: self.previewService
+                    )
+                } else {
+                    QuickLookPreviewCoordinator.shared.present(
+                        url: previewURL,
+                        title: row.displayName,
+                        ownerService: self.previewService
+                    )
+                }
+            } catch let previewErr as ArchivePreviewService.PreviewError {
+                switch previewErr {
+                case .encryptedArchiveRequiresPassword:
+                    guard !onlyUpdateIfVisible else { return }
+                    self.promptPasswordAndRetryPreview(
+                        ownerWindowID: ownerWindowID,
+                        archiveURL: archiveURL,
+                        row: row,
+                        encoding: encoding,
+                        errorMessage: nil
+                    )
+                case .extractionFailed(let msg) where password != nil && (msg.contains("密码") || msg.lowercased().contains("password") || msg.contains("损坏")):
+                    self.sessionPreviewPassword = nil
+                    guard !onlyUpdateIfVisible else { return }
+                    self.promptPasswordAndRetryPreview(
+                        ownerWindowID: ownerWindowID,
+                        archiveURL: archiveURL,
+                        row: row,
+                        encoding: encoding,
+                        errorMessage: L10n.text("error.password_incorrect_or_corrupt")
+                    )
+                default:
+                    QuickZipSettingsStore.shared.showBanner(previewErr.userMessage, isError: true)
+                }
+            } catch {
+                QuickZipSettingsStore.shared.showBanner("无法生成预览：\(error.localizedDescription)", isError: true)
+            }
+        }
+    }
+
+    private func promptPasswordAndRetryPreview(
+        ownerWindowID: UUID,
+        archiveURL: URL,
+        row: ArchiveTableRow,
+        encoding: FilenameEncoding,
+        errorMessage: String?
+    ) {
+        GlobalArchiveTaskCoordinator.shared.requestPasswordForPreview(
+            ownerWindowID: ownerWindowID,
+            archiveURL: archiveURL,
+            row: row,
+            encoding: encoding,
+            errorMessage: errorMessage
+        ) { [weak self] enteredPassword in
+            guard let self, let enteredPassword, !enteredPassword.isEmpty else { return }
+            self.performPreviewExtraction(
+                archiveURL: archiveURL,
+                row: row,
+                password: enteredPassword,
+                onlyUpdateIfVisible: false
+            )
+        }
+    }
+
+    /// Builds real `NSFilePromiseProvider` items for dragging single or multiple archive rows to Finder.
+    func makeDragOutPromiseProviders(for draggedRowID: UInt64) -> [NSFilePromiseProvider] {
+        guard let archiveURL, let inspection, inspection.canExtractAll else { return [] }
+        let targetIDs: Set<UInt64> = selectedEntryIDs.contains(draggedRowID)
+            ? selectedEntryIDs
+            : [draggedRowID]
+        let targetRows = rows(for: targetIDs)
+        guard !targetRows.isEmpty else { return [] }
+
+        return ArchiveDragOutPromiseDelegate.shared.makePromiseProviders(
+            ownerWindowID: windowID,
+            archiveURL: archiveURL,
+            rows: targetRows,
+            encoding: selectedEncoding,
+            stripPathPrefix: dragOutStripPrefix(for: targetRows)
+        )
+    }
+
     func closeArchiveSession() {
         loadTask?.cancel()
         searchTask?.cancel()
         loadTask = nil
         searchTask = nil
+
+        QuickLookPreviewCoordinator.shared.closeIfOwned(by: previewService)
+        previewService.cleanupSession()
+        sessionPreviewPassword = nil
 
         if let scoped = securityScopedURL {
             scoped.stopAccessingSecurityScopedResource()

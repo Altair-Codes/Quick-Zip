@@ -51,11 +51,12 @@ struct MainWindowHostView: View {
     }
 }
 
-/// Harmonized macOS 26 Liquid Glass dual-mode workbench:
-/// - 48 pt transparent topbar strictly coaxial with macOS traffic lights (`centerY = 24 pt`)
-/// - Floating frosted glass sidebar card (`8 pt` inset, `14 pt` continuous radius) with spring nav slider
-/// - Prominent bottom-left `gearshape` settings button with update indicator dot
-/// - High-contrast content canvas & archive browser + bottom-centered Dynamic Island capsules.
+/// Harmonized macOS 26 Liquid Glass dual-mode workbench (Quick Suite v2.0):
+/// - 48 pt transparent topbar coaxial with macOS traffic lights (`centerY = 24 pt`) and true glass capsules
+/// - Floating frosted glass sidebar (`sidebar` tier, `8 pt` inset, `14 pt` continuous radius) with 12% accent + 3pt bar selection
+/// - Unified `14 pt` content shell across browsing & workspace views (zero open/close layout jump)
+/// - Dual-hue ambient backdrop giving real depth beneath translucent glass layers
+/// - Bottom-centered Dynamic Island task & toast capsules.
 struct MainWindowView: View {
     @Bindable var model: ArchiveWindowModel
     @Bindable var settings: QuickZipSettingsStore
@@ -68,6 +69,7 @@ struct MainWindowView: View {
     @State private var isRootFolderExpanded = true
     @State private var isWindowDropTargeted = false
     @State private var isGearHovered = false
+    @State private var hoveredNavSection: MainNavSection? = nil
     @Namespace private var navSliderNamespace
 
     @Environment(\.quickSuitePalette) private var palette
@@ -75,7 +77,7 @@ struct MainWindowView: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.2.0"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.3.0"
     }
 
     private var preferredScheme: ColorScheme? {
@@ -124,18 +126,22 @@ struct MainWindowView: View {
     }
 
     var body: some View {
+        let shellShape = RoundedRectangle(cornerRadius: QuickSuiteRadii.shell, style: .continuous)
+        let isDark = effectiveColorScheme == .dark
+
         ZStack {
             ambientBackdrop
 
             VStack(spacing: 0) {
                 topBar
 
-                HStack(spacing: 8) {
+                HStack(spacing: QuickSuiteGeometry.sidebarInset) {
                     sidebarColumn
                         .frame(width: 196)
                         .frame(maxHeight: .infinity)
-                        .quickZipGlassSurface(cornerRadius: QuickSuiteRadii.shell)
+                        .quickZipGlassSurface(tier: .sidebar, cornerRadius: QuickSuiteRadii.shell)
 
+                    // Unified 14pt concentric shell across archive browsing and non-browsing workspaces
                     ZStack(alignment: .bottom) {
                         VStack(spacing: 0) {
                             activeContentView
@@ -153,17 +159,6 @@ struct MainWindowView: View {
                             }
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(
-                            isArchiveBrowserActive ? palette.canvas : Color.clear
-                        )
-                        .clipShape(RoundedRectangle(cornerRadius: QuickSuiteRadii.shell, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: QuickSuiteRadii.shell, style: .continuous)
-                                .strokeBorder(
-                                    isArchiveBrowserActive ? palette.border : Color.clear,
-                                    lineWidth: isArchiveBrowserActive ? 1 : 0
-                                )
-                        )
 
                         if !isArchiveBrowserActive {
                             BottomStatusBarHostView(
@@ -185,26 +180,59 @@ struct MainWindowView: View {
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background {
+                        if reduceTransparency {
+                            shellShape.fill(palette.canvas)
+                        } else {
+                            shellShape
+                                .fill(palette.canvas.opacity(isDark ? 0.56 : 0.44))
+                                .overlay(
+                                    shellShape.fill(
+                                        LinearGradient(
+                                            colors: isDark
+                                                ? [.white.opacity(0.025), .clear]
+                                                : [.white.opacity(0.28), .clear],
+                                            startPoint: .top,
+                                            endPoint: .bottom
+                                        )
+                                    )
+                                )
+                        }
+                    }
+                    .clipShape(shellShape)
+                    .overlay(
+                        shellShape.strokeBorder(palette.border, lineWidth: QuickDesignTokens.Glass.sidebar.innerBorderWidth)
+                    )
+                    .overlay(
+                        shellShape.strokeBorder(
+                            LinearGradient(
+                                colors: [
+                                    Color.white.opacity(reduceTransparency ? 0 : (isDark ? 0.14 : 0.78)),
+                                    .clear,
+                                ],
+                                startPoint: .top,
+                                endPoint: .center
+                            ),
+                            lineWidth: QuickDesignTokens.Glass.sidebar.innerBorderWidth
+                        )
+                    )
                     .animation(
-                        reduceMotion ? nil : .spring(duration: 0.42, bounce: 0.22),
+                        QuickSuiteSprings.bouncy.animation(reduceMotion: reduceMotion),
                         value: settings.statusBannerMessage
                     )
                     .overlay {
                         if isWindowDropTargeted && isArchiveBrowserActive {
-                            RoundedRectangle(cornerRadius: QuickSuiteRadii.shell, style: .continuous)
-                                .strokeBorder(palette.accent.opacity(0.70), lineWidth: 2.5)
-                                .background(
-                                    palette.accent.opacity(0.05),
-                                    in: RoundedRectangle(cornerRadius: QuickSuiteRadii.shell, style: .continuous)
-                                )
+                            shellShape
+                                .strokeBorder(palette.accent.opacity(0.75), lineWidth: 2.5)
+                                .background(palette.accent.opacity(0.06), in: shellShape)
                                 .allowsHitTesting(false)
-                                .animation(reduceMotion ? nil : .easeInOut(duration: 0.14), value: isWindowDropTargeted)
+                                .animation(QuickSuiteSprings.snappy.animation(reduceMotion: reduceMotion), value: isWindowDropTargeted)
                         }
                     }
                 }
-                .padding(.leading, 8)
-                .padding(.trailing, 8)
-                .padding(.bottom, 8)
+                .padding(.leading, QuickSuiteGeometry.sidebarInset)
+                .padding(.trailing, QuickSuiteGeometry.sidebarInset)
+                .padding(.bottom, QuickSuiteGeometry.sidebarInset)
             }
             .ignoresSafeArea(.container, edges: .top)
         }
@@ -225,11 +253,13 @@ struct MainWindowView: View {
                 .preferredColorScheme(preferredScheme)
             case .extract(let preferSelected):
                 if let archiveURL = model.archiveURL, let inspection = model.inspection {
+                    let split = model.splitExtractionSelection(for: model.selectedEntryIDs)
                     ExtractSheet(
                         windowID: model.windowID,
                         archiveURL: archiveURL,
                         inspection: inspection,
-                        selectedEntryIDs: model.selectedEntryIDs,
+                        selectedEntryIDs: split.entryIDs,
+                        selectedDirectoryPaths: split.directoryPaths,
                         preferSelected: preferSelected,
                         encoding: model.selectedEncoding,
                         coordinator: coordinator
@@ -257,33 +287,47 @@ struct MainWindowView: View {
         }
     }
 
-    // MARK: - Ambient Backdrop
+    // MARK: - Ambient Backdrop (Dual-Hue Depth Under Glass)
 
-    /// Very subtle tonal wash so floating frosted glass sidebar and capsules show crisp depth
-    /// without reducing legibility on the main canvas.
+    /// Dual-hue ambient wash (~2× intensity of v1 with harmonious secondary palette hue) so frosted
+    /// sidebar, glass topbar capsules, and translucent content cards have genuine depth underneath.
     private var ambientBackdrop: some View {
-        ZStack {
+        let isDark = effectiveColorScheme == .dark
+        return ZStack {
             palette.canvas
 
             if !reduceTransparency {
                 RadialGradient(
                     colors: [
-                        palette.accent.opacity(effectiveColorScheme == .dark ? 0.14 : 0.08),
+                        palette.ambientPrimary.opacity(isDark ? 0.25 : 0.17),
+                        palette.ambientPrimary.opacity(isDark ? 0.08 : 0.05),
                         .clear,
                     ],
-                    center: .topLeading,
-                    startRadius: 20,
-                    endRadius: 520
+                    center: UnitPoint(x: 0.08, y: 0.06),
+                    startRadius: 16,
+                    endRadius: 560
                 )
 
                 RadialGradient(
                     colors: [
-                        palette.surface.opacity(effectiveColorScheme == .dark ? 0.55 : 0.72),
+                        palette.ambientSecondary.opacity(isDark ? 0.21 : 0.14),
+                        palette.ambientSecondary.opacity(isDark ? 0.06 : 0.04),
                         .clear,
                     ],
-                    center: .bottomTrailing,
-                    startRadius: 40,
-                    endRadius: 680
+                    center: UnitPoint(x: 0.90, y: 0.16),
+                    startRadius: 24,
+                    endRadius: 580
+                )
+
+                RadialGradient(
+                    colors: [
+                        palette.ambientSecondary.opacity(isDark ? 0.13 : 0.09),
+                        palette.surface.opacity(isDark ? 0.35 : 0.45),
+                        .clear,
+                    ],
+                    center: UnitPoint(x: 0.28, y: 0.96),
+                    startRadius: 30,
+                    endRadius: 620
                 )
             }
         }
@@ -294,26 +338,20 @@ struct MainWindowView: View {
 
     private var topBar: some View {
         ZStack {
-            // Centered title pill (strictly coaxial at centerY = 24 pt, hugs short titles & truncates long ones)
+            // Centered true-glass title pill (coaxial at centerY = 24 pt, height = 32 pt)
             HStack(spacing: 6) {
                 Image(systemName: settings.selectedSection == .browser && model.hasOpenArchive ? "doc.zipper" : settings.selectedSection.systemImage)
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(palette.accent)
                 Text(topBarCenterTitle)
-                    .font(.system(size: 12.5, weight: .semibold))
+                    .font(.system(size: QuickSuiteTypography.bodySize, weight: .semibold))
                     .foregroundStyle(palette.text)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
             .padding(.horizontal, 14)
-            .frame(height: 30)
-            .background(
-                reduceTransparency ? AnyShapeStyle(palette.surface) : AnyShapeStyle(palette.subtleFill),
-                in: Capsule()
-            )
-            .overlay(
-                Capsule().strokeBorder(palette.border, lineWidth: 1)
-            )
+            .frame(height: QuickSuiteGeometry.capsuleHeight)
+            .quickZipGlassCapsule(interactive: false)
             .padding(.horizontal, 196)
             .allowsHitTesting(false)
 
@@ -324,9 +362,9 @@ struct MainWindowView: View {
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(palette.accent)
                         .frame(width: 22, height: 22)
-                        .background(palette.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: QuickSuiteRadii.sm, style: .continuous))
+                        .background(palette.selectionBg, in: RoundedRectangle(cornerRadius: QuickSuiteRadii.sm, style: .continuous))
                     Text("快捷压缩")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: QuickSuiteTypography.bodySize, weight: .semibold))
                         .foregroundStyle(palette.text)
                         .lineLimit(1)
                 }
@@ -346,7 +384,7 @@ struct MainWindowView: View {
                     .accessibilityLabel("打开压缩包")
 
                     Button {
-                        withAnimation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0.14)) {
+                        withAnimation(QuickSuiteSprings.gentle.animation(reduceMotion: reduceMotion)) {
                             settings.selectedSection = .compress
                         }
                     } label: {
@@ -414,7 +452,7 @@ struct MainWindowView: View {
                 .padding(.trailing, 12)
             }
         }
-        .frame(height: 48)
+        .frame(height: QuickSuiteGeometry.titlebarHeight)
         .frame(maxWidth: .infinity)
     }
 
@@ -427,7 +465,7 @@ struct MainWindowView: View {
 
     private var sidebarColumn: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Primary 4-section navigation with interruptible spring slider
+            // Primary 4-section navigation with unified 12% accent + 3pt left bar selection
             VStack(alignment: .leading, spacing: 3) {
                 ForEach(MainNavSection.allCases) { section in
                     sidebarNavButton(section)
@@ -448,7 +486,7 @@ struct MainWindowView: View {
                     .padding(.horizontal, 12)
 
                 Text("当前归档目录")
-                    .font(.caption.weight(.semibold))
+                    .font(QuickSuiteTypography.caption.weight(.semibold))
                     .foregroundStyle(palette.secondaryText)
                     .padding(.horizontal, 14)
                     .padding(.bottom, 4)
@@ -458,21 +496,21 @@ struct MainWindowView: View {
                         DisclosureGroup(isExpanded: $isRootFolderExpanded) {
                             OutlineGroup(children, children: \.children) { node in
                                 Label(node.name, systemImage: "folder")
-                                    .font(.callout)
+                                    .font(QuickSuiteTypography.body)
                                     .lineLimit(1)
                                     .truncationMode(.middle)
                                     .tag(node.id)
                             }
                         } label: {
                             Label(rootNode.name, systemImage: "archivebox")
-                                .font(.callout.weight(.medium))
+                                .font(QuickSuiteTypography.bodyMedium)
                                 .lineLimit(1)
                                 .tag(rootNode.id)
                         }
                         .tag(rootNode.id)
                     } else {
                         Label(rootNode.name, systemImage: "archivebox")
-                            .font(.callout.weight(.medium))
+                            .font(QuickSuiteTypography.bodyMedium)
                             .lineLimit(1)
                             .tag(rootNode.id)
                     }
@@ -491,7 +529,7 @@ struct MainWindowView: View {
 
                 HStack(spacing: 6) {
                     Button {
-                        withAnimation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0.14)) {
+                        withAnimation(QuickSuiteSprings.gentle.animation(reduceMotion: reduceMotion)) {
                             settings.selectedSection = .settings
                         }
                     } label: {
@@ -504,7 +542,7 @@ struct MainWindowView: View {
                                         : palette.text.opacity(isGearHovered ? 1.0 : 0.78)
                                 )
                                 .rotationEffect(.degrees(isGearHovered && !reduceMotion ? 35 : 0))
-                                .animation(reduceMotion ? nil : .spring(duration: 0.28, bounce: 0.18), value: isGearHovered)
+                                .animation(QuickSuiteSprings.snappy.animation(reduceMotion: reduceMotion), value: isGearHovered)
                                 .frame(width: 26, height: 26)
 
                             if updateManager.phase.hasAvailableUpdate {
@@ -526,21 +564,21 @@ struct MainWindowView: View {
                     .accessibilityLabel("设置")
 
                     Button {
-                        withAnimation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0.14)) {
+                        withAnimation(QuickSuiteSprings.gentle.animation(reduceMotion: reduceMotion)) {
                             settings.selectedSection = .integration
                         }
                     } label: {
                         HStack(spacing: 5) {
                             Circle()
-                                .fill(settings.isEffectiveIntegrationActive ? Color.green : Color.orange)
+                                .fill(settings.isEffectiveIntegrationActive ? palette.success.fg : palette.warning.fg)
                                 .frame(width: 6.5, height: 6.5)
                             Text(settings.effectiveIntegrationBadgeText)
-                                .font(.system(size: 11))
+                                .font(QuickSuiteTypography.caption)
                                 .foregroundStyle(palette.secondaryText)
                                 .lineLimit(1)
                             Spacer(minLength: 2)
                             Text("v\(appVersion)")
-                                .font(.system(size: 10.5).monospacedDigit())
+                                .font(.system(size: QuickSuiteTypography.captionSize).monospacedDigit())
                                 .foregroundStyle(palette.tertiaryText)
                         }
                         .contentShape(Rectangle())
@@ -556,56 +594,71 @@ struct MainWindowView: View {
 
     private func sidebarNavButton(_ section: MainNavSection) -> some View {
         let isSelected = settings.selectedSection == section
+        let isHovered = hoveredNavSection == section
+        let itemShape = RoundedRectangle(cornerRadius: QuickSuiteRadii.item, style: .continuous)
+
         return Button {
             guard settings.selectedSection != section else { return }
-            withAnimation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0.14)) {
+            withAnimation(QuickSuiteSprings.gentle.animation(reduceMotion: reduceMotion)) {
                 settings.selectedSection = section
             }
         } label: {
             HStack(spacing: 9) {
                 Image(systemName: section.systemImage)
-                    .font(.system(size: 13.5, weight: .medium))
+                    .font(.system(size: 13.5, weight: isSelected ? .semibold : .medium))
                     .frame(width: 18, alignment: .center)
                 Text(section.title)
-                    .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
+                    .font(.system(size: QuickSuiteTypography.bodySize, weight: isSelected ? .semibold : .regular))
                     .lineLimit(1)
                 Spacer(minLength: 0)
                 if section == .browser && model.hasOpenArchive {
                     Circle()
-                        .fill(isSelected ? palette.onAccent : palette.accent)
+                        .fill(palette.accent)
                         .frame(width: 6, height: 6)
                 } else if section == .settings && updateManager.phase.hasAvailableUpdate {
                     Circle()
-                        .fill(isSelected ? palette.onAccent : Color.orange)
+                        .fill(palette.warning.fg)
                         .frame(width: 6, height: 6)
                 }
             }
-            .foregroundStyle(isSelected ? palette.onAccent : palette.text.opacity(0.86))
-            .padding(.horizontal, 10)
+            .foregroundStyle(isSelected ? palette.selectionFg : palette.text.opacity(isHovered ? 1.0 : 0.84))
+            .padding(.leading, 12)
+            .padding(.trailing, 10)
             .padding(.vertical, 7.5)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
                 if isSelected {
-                    RoundedRectangle(cornerRadius: QuickSuiteRadii.item, style: .continuous)
-                        .fill(palette.accent)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: QuickSuiteRadii.item, style: .continuous)
-                                .strokeBorder(
-                                    LinearGradient(
-                                        colors: [.white.opacity(0.28), .clear],
-                                        startPoint: .top,
-                                        endPoint: .center
-                                    ),
-                                    lineWidth: 0.75
-                                )
-                        )
-                        .shadow(color: palette.accent.opacity(effectiveColorScheme == .dark ? 0.30 : 0.24), radius: 6, x: 0, y: 2)
-                        .matchedGeometryEffect(id: "sidebarActiveNavPill", in: navSliderNamespace)
+                    itemShape
+                        .fill(palette.selectionBg)
+                        .matchedGeometryEffect(id: "sidebarActiveNavBg", in: navSliderNamespace)
+                } else if isHovered {
+                    itemShape.fill(palette.hoverFill)
                 }
             }
-            .contentShape(RoundedRectangle(cornerRadius: QuickSuiteRadii.item, style: .continuous))
+            .overlay(alignment: .leading) {
+                if isSelected {
+                    RoundedRectangle(
+                        cornerRadius: QuickDesignTokens.Selection.indicatorCornerRadius,
+                        style: .continuous
+                    )
+                    .fill(palette.selectionIndicator)
+                    .frame(width: QuickDesignTokens.Selection.indicatorWidth, height: 18)
+                    .padding(.leading, 2)
+                    .matchedGeometryEffect(id: "sidebarActiveNavBar", in: navSliderNamespace)
+                }
+            }
+            .contentShape(itemShape)
         }
         .buttonStyle(.plain)
+        .onHover { hovering in
+            withAnimation(QuickSuiteSprings.snappy.animation(reduceMotion: reduceMotion)) {
+                if hovering {
+                    hoveredNavSection = section
+                } else if hoveredNavSection == section {
+                    hoveredNavSection = nil
+                }
+            }
+        }
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
@@ -628,7 +681,7 @@ struct MainWindowView: View {
                     recentActivities: settings.recentActivities,
                     onOpen: { model.presentOpenPanel() },
                     onNewArchive: {
-                        withAnimation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0.14)) {
+                        withAnimation(QuickSuiteSprings.gentle.animation(reduceMotion: reduceMotion)) {
                             settings.selectedSection = .compress
                         }
                     },
@@ -671,20 +724,21 @@ struct MainWindowView: View {
     }
 
     private func statusToastBanner(text: String, isError: Bool) -> some View {
-        HStack(spacing: 8) {
+        let darkSemantic = palette.preset.palette(isDark: true)
+        return HStack(spacing: 8) {
             Image(systemName: isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(isError ? Color(hex: 0xFCA5A5) : Color(hex: 0x6EE7B7))
+                .foregroundStyle(isError ? darkSemantic.danger.fg : darkSemantic.success.fg)
             Text(text)
-                .font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(Color.white.opacity(0.95))
+                .font(QuickSuiteTypography.bodyMedium)
+                .foregroundStyle(palette.islandText)
                 .lineLimit(1)
             Button {
                 settings.dismissBanner()
             } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(Color.white.opacity(0.65))
+                    .foregroundStyle(palette.islandText.opacity(0.65))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("关闭提示")

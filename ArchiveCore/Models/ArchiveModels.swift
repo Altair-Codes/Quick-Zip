@@ -259,6 +259,13 @@ public struct ExtractRequest: Sendable {
     public let archiveURL: URL
     public let destinationDirectory: URL
     public let selectedEntryIDs: Set<UInt64>?
+    /// Optional explicit directory paths (relative, normalized with `/`) to expand alongside `selectedEntryIDs`
+    /// so implicit/synthetic directories (omitted from ZIP central directory) extract all descendants cleanly.
+    public let selectedDirectoryPaths: Set<String>?
+    /// Optional archive-relative directory prefix (e.g. `"Docs"` or `"Docs/Sub"`) stripped from
+    /// extracted paths so drag-out extraction commits selected items directly at destination root
+    /// without re-creating parent ancestor directories.
+    public let stripPathPrefix: String?
     public let encoding: FilenameEncoding
     public let password: String?
     public let outputMode: ExtractOutputMode
@@ -269,6 +276,8 @@ public struct ExtractRequest: Sendable {
         archiveURL: URL,
         destinationDirectory: URL,
         selectedEntryIDs: Set<UInt64>? = nil,
+        selectedDirectoryPaths: Set<String>? = nil,
+        stripPathPrefix: String? = nil,
         encoding: FilenameEncoding = .auto,
         password: String? = nil,
         outputMode: ExtractOutputMode = .intoSubfolder,
@@ -278,6 +287,8 @@ public struct ExtractRequest: Sendable {
         self.archiveURL = archiveURL
         self.destinationDirectory = destinationDirectory
         self.selectedEntryIDs = selectedEntryIDs
+        self.selectedDirectoryPaths = selectedDirectoryPaths
+        self.stripPathPrefix = stripPathPrefix
         self.encoding = encoding
         self.password = password
         self.outputMode = outputMode

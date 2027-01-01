@@ -12,8 +12,10 @@ struct CompressInputEntry: Identifiable, Hashable {
 }
 
 /// Full-featured, uncluttered compression workspace inside the main window:
-/// supports per-item & total size inspection, ZIP AES-256 / ZipCrypto password protection,
-/// multi-volume split archive sizing with live volume count estimate, and drag-and-drop.
+/// - Unified 96 pt form label column and 32 pt controls (inputs, path bar, segmented capsules)
+/// - Per-field validation error border + 1× horizontal shake
+/// - Restrained password strength indicator bar
+/// - Explicit "按未压缩体积估算" split volume estimation.
 struct CompressWorkspaceView: View {
     let windowID: UUID
     @Bindable var settings: QuickZipSettingsStore
@@ -40,6 +42,14 @@ struct CompressWorkspaceView: View {
     @State private var splitPreset: SplitSizePreset = .none
     @State private var customSplitMB: Int = 100
 
+    // Per-field validation & shake triggers
+    @State private var hasAttemptedSubmit: Bool = false
+    @State private var filesShake: Int = 0
+    @State private var baseNameShake: Int = 0
+    @State private var destinationShake: Int = 0
+    @State private var passwordShake: Int = 0
+    @State private var confirmPasswordShake: Int = 0
+
     @State private var isDropTargeted: Bool = false
     @State private var initializedFromDefaults: Bool = false
 
@@ -48,9 +58,9 @@ struct CompressWorkspaceView: View {
 
     private var formatSegmentItems: [QuickSpringSegmentItem<WritableArchiveFormat>] {
         [
-            QuickSpringSegmentItem(value: .zip, title: "ZIP（通用 / 支持加密）"),
+            QuickSpringSegmentItem(value: .zip, title: "ZIP（支持加密）"),
             QuickSpringSegmentItem(value: .sevenZip, title: "7z（高压缩比）"),
-            QuickSpringSegmentItem(value: .tarGz, title: "TAR.GZ（Unix 归档）"),
+            QuickSpringSegmentItem(value: .tarGz, title: "TAR.GZ（归档）"),
         ]
     }
 
@@ -100,53 +110,85 @@ struct CompressWorkspaceView: View {
         return base
     }
 
-    private var validationReason: String? {
-        if busyState.isBusy {
-            return "当前已有归档任务正在运行，请稍候"
-        }
-        if entries.isEmpty {
-            return "请先拖入或添加至少一个待压缩文件或文件夹"
-        }
-        let trimmed = baseName.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty || trimmed == "." || trimmed == ".." || trimmed.contains("/") || trimmed.contains(":") {
-            return "请输入有效的压缩包名称"
-        }
+    // MARK: - Per-Field Validation State
+
+    private var filesFieldError: String? {
         if !duplicateNameKeys.isEmpty {
             return "待压缩列表中存在重名项，请先移除冲突文件"
         }
-        if format == .zip && enablePassword {
-            if passwordText.isEmpty {
-                return "已启用密码保护，请输入加密密码"
-            }
-            if !confirmPasswordText.isEmpty && passwordText != confirmPasswordText {
-                return "两次输入的密码不一致"
-            }
+        if hasAttemptedSubmit && entries.isEmpty {
+            return "请先拖入或添加至少一个待压缩文件或文件夹"
         }
-        if destinationURL == nil {
+        return nil
+    }
+
+    private var baseNameFieldError: String? {
+        let trimmed = baseName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty && (trimmed == "." || trimmed == ".." || trimmed.contains("/") || trimmed.contains(":")) {
+            return "压缩包名称不能包含 /、: 或保留路径符号"
+        }
+        if hasAttemptedSubmit && trimmed.isEmpty {
+            return "请输入有效的压缩包名称"
+        }
+        return nil
+    }
+
+    private var destinationFieldError: String? {
+        if hasAttemptedSubmit && destinationURL == nil {
             return "请选择保存位置"
         }
         return nil
+    }
+
+    private var passwordFieldError: String? {
+        guard format == .zip && enablePassword else { return nil }
+        if hasAttemptedSubmit && passwordText.isEmpty {
+            return "已启用密码保护，请输入加密密码"
+        }
+        return nil
+    }
+
+    private var confirmPasswordFieldError: String? {
+        guard format == .zip && enablePassword else { return nil }
+        if !confirmPasswordText.isEmpty && passwordText != confirmPasswordText {
+            return "两次输入的密码不一致"
+        }
+        return nil
+    }
+
+    private var hasAnyBlockingValidationError: Bool {
+        if busyState.isBusy { return true }
+        if entries.isEmpty || !duplicateNameKeys.isEmpty { return true }
+        let trimmed = baseName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty || trimmed == "." || trimmed == ".." || trimmed.contains("/") || trimmed.contains(":") {
+            return true
+        }
+        if format == .zip && enablePassword {
+            if passwordText.isEmpty { return true }
+            if !confirmPasswordText.isEmpty && passwordText != confirmPasswordText { return true }
+        }
+        if destinationURL == nil { return true }
+        return false
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // Page Header
             HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 3) {
                     Text("快捷压缩")
-                        .font(.system(size: 24, weight: .bold))
+                        .font(QuickSuiteTypography.pageTitle)
                         .foregroundStyle(palette.text)
                     Text("支持 ZIP AES-256 加密、自定义分卷大小与原始体积实时估算")
-                        .font(.callout)
+                        .font(QuickSuiteTypography.body)
                         .foregroundStyle(palette.secondaryText)
                 }
                 Spacer()
 
                 if !entries.isEmpty {
-                    QuickZipStatusPill(
-                        text: "共 \(entries.count) 项 · \(QuickZipByteFormat.string(totalInputBytes))",
-                        tone: .accent
-                    )
+                    Text("共 \(entries.count) 项 · \(QuickZipByteFormat.string(totalInputBytes))")
+                        .font(QuickSuiteTypography.mono.monospacedDigit())
+                        .foregroundStyle(palette.secondaryText)
                 }
 
                 Button {
@@ -154,21 +196,21 @@ struct CompressWorkspaceView: View {
                 } label: {
                     Label("添加文件…", systemImage: "plus")
                 }
-                .buttonStyle(QuickZipSecondaryPillButtonStyle())
+                .buttonStyle(QuickZipSecondaryPillButtonStyle(fixedHeight: QuickSuiteGeometry.formControlHeight))
 
                 Button {
                     submitCompress()
                 } label: {
                     Label("开始压缩", systemImage: "archivebox.fill")
                 }
-                .buttonStyle(QuickZipPrimaryPillButtonStyle())
-                .disabled(validationReason != nil)
+                .buttonStyle(QuickZipPrimaryPillButtonStyle(fixedHeight: QuickSuiteGeometry.formControlHeight))
+                .disabled(busyState.isBusy)
             }
             .padding(.horizontal, 24)
             .padding(.top, 18)
             .padding(.bottom, 14)
 
-            ScrollView(.vertical, showsIndicators: false) {
+            ScrollView(.vertical, showsIndicators: true) {
                 VStack(alignment: .leading, spacing: 14) {
                     filesListCard
                     formatAndOutputCard
@@ -177,7 +219,6 @@ struct CompressWorkspaceView: View {
                 .padding(.horizontal, 24)
                 .padding(.bottom, 24)
             }
-            .scrollIndicators(.hidden)
         }
         .onAppear {
             applyDefaultsIfNeeded()
@@ -191,18 +232,28 @@ struct CompressWorkspaceView: View {
     // MARK: - Cards
 
     private var filesListCard: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let hasError = filesFieldError != nil
+        let cardShape = RoundedRectangle(cornerRadius: QuickSuiteRadii.panel, style: .continuous)
+
+        return VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Label("待压缩文件", systemImage: "doc.on.doc")
-                    .font(.headline)
+                    .font(QuickSuiteTypography.title)
+                    .foregroundStyle(palette.text)
                 Spacer()
+                if let err = filesFieldError {
+                    Text(err)
+                        .font(QuickSuiteTypography.caption)
+                        .foregroundStyle(palette.danger.fg)
+                        .padding(.trailing, 6)
+                }
                 if !selectedURLs.isEmpty {
                     Button("移除所选") {
                         removeSelected()
                     }
                     .buttonStyle(.borderless)
-                    .foregroundStyle(.red)
-                    .font(.callout)
+                    .foregroundStyle(palette.danger.fg)
+                    .font(QuickSuiteTypography.body)
                 }
                 if !entries.isEmpty {
                     Button("清空列表") {
@@ -213,24 +264,24 @@ struct CompressWorkspaceView: View {
                     }
                     .buttonStyle(.borderless)
                     .foregroundStyle(palette.secondaryText)
-                    .font(.callout)
+                    .font(QuickSuiteTypography.body)
                 }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
 
-            Divider()
+            Rectangle().fill(palette.divider).frame(height: 1)
 
             if entries.isEmpty {
                 VStack(spacing: 10) {
                     Image(systemName: "arrow.down.doc")
-                        .font(.system(size: 28, weight: .light))
-                        .foregroundStyle(isDropTargeted ? palette.accent : palette.secondaryText)
+                        .font(.system(size: 26, weight: .light))
+                        .foregroundStyle(hasError ? palette.danger.fg : (isDropTargeted ? palette.accent : palette.secondaryText))
                     Text(isDropTargeted ? "松开即可加入压缩列表" : "将文件或文件夹拖放到此处，或点击右上角「添加文件…」")
-                        .font(.callout)
-                        .foregroundStyle(palette.secondaryText)
+                        .font(QuickSuiteTypography.body)
+                        .foregroundStyle(hasError ? palette.danger.fg : palette.secondaryText)
                 }
-                .frame(maxWidth: .infinity, minHeight: 118)
+                .frame(maxWidth: .infinity, minHeight: 112)
                 .background(isDropTargeted ? palette.accent.opacity(0.06) : Color.clear)
             } else {
                 List(entries, selection: $selectedURLs) { entry in
@@ -241,22 +292,22 @@ struct CompressWorkspaceView: View {
 
                         VStack(alignment: .leading, spacing: 1) {
                             Text(entry.url.lastPathComponent)
-                                .font(.system(size: 13))
+                                .font(QuickSuiteTypography.body)
                                 .foregroundStyle(palette.text)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
 
                             if duplicateNameKeys.contains(SafePathValidator.canonicalCollisionKey(for: [entry.url.lastPathComponent])) {
                                 Text("重名冲突：\(entry.url.deletingLastPathComponent().path)")
-                                    .font(.caption2)
-                                    .foregroundStyle(.orange)
+                                    .font(QuickSuiteTypography.caption)
+                                    .foregroundStyle(palette.warning.fg)
                                     .lineLimit(1)
                                     .truncationMode(.head)
                             }
                         }
                         Spacer()
                         Text(QuickZipByteFormat.string(entry.sizeBytes))
-                            .font(.callout.monospacedDigit())
+                            .font(QuickSuiteTypography.body.monospacedDigit())
                             .foregroundStyle(palette.secondaryText)
                     }
                     .padding(.vertical, 2)
@@ -267,13 +318,23 @@ struct CompressWorkspaceView: View {
                 .frame(minHeight: 110, maxHeight: 185)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: QuickSuiteRadii.panel, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: QuickSuiteRadii.panel, style: .continuous)
-                .strokeBorder(palette.accent.opacity(isDropTargeted ? 0.65 : 0), lineWidth: 2)
-        )
+        .clipShape(cardShape)
         .quickZipCard()
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.14), value: isDropTargeted)
+        .overlay(
+            cardShape.strokeBorder(
+                hasError ? palette.danger.fg : palette.accent.opacity(isDropTargeted ? 0.72 : 0),
+                lineWidth: (hasError || isDropTargeted) ? 1.75 : 0
+            )
+        )
+        .modifier(
+            QuickZipHorizontalShakeEffect(
+                amplitude: 4,
+                shakes: 1,
+                animatableData: reduceMotion ? 0 : CGFloat(filesShake)
+            )
+        )
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: filesShake)
+        .animation(QuickSuiteSprings.snappy.animation(reduceMotion: reduceMotion), value: isDropTargeted)
         .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
             handleDrop(providers)
         }
@@ -283,25 +344,32 @@ struct CompressWorkspaceView: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Label("输出与格式", systemImage: "slider.horizontal.3")
-                    .font(.headline)
+                    .font(QuickSuiteTypography.title)
                     .foregroundStyle(palette.text)
                 Spacer()
                 Text(finalFileNamePreview)
-                    .font(.caption.monospaced())
+                    .font(QuickSuiteTypography.mono)
                     .foregroundStyle(palette.secondaryText)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
 
-            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 12) {
-                GridRow {
+            Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 12) {
+                GridRow(alignment: .top) {
                     Text("压缩包名称")
+                        .font(QuickSuiteTypography.body)
                         .foregroundStyle(palette.secondaryText)
-                        .frame(width: 86, alignment: .trailing)
+                        .frame(width: QuickSuiteGeometry.formLabelWidth, height: QuickSuiteGeometry.formControlHeight, alignment: .trailing)
 
-                    HStack(spacing: 8) {
-                        TextField("输入名称（不含扩展名）", text: $baseName)
-                            .textFieldStyle(.roundedBorder)
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 8) {
+                            QuickZipInputField(
+                                placeholder: "输入名称（不含扩展名）",
+                                text: $baseName,
+                                isError: baseNameFieldError != nil,
+                                shakeTrigger: baseNameShake,
+                                onSubmit: { submitCompress() }
+                            )
                             .onChange(of: baseName) { _, newVal in
                                 let stripped = WritableArchiveFormat.stripKnownArchiveExtension(from: newVal)
                                 if stripped != newVal && newVal.lowercased().hasSuffix(format.fileExtension) {
@@ -312,19 +380,31 @@ struct CompressWorkspaceView: View {
                                 }
                             }
 
-                        Text(format.fileExtension)
-                            .font(.callout.monospaced().weight(.medium))
-                            .foregroundStyle(palette.secondaryText)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 4)
-                            .background(palette.subtleFill, in: RoundedRectangle(cornerRadius: QuickSuiteRadii.item, style: .continuous))
+                            Text(format.fileExtension)
+                                .font(QuickSuiteTypography.mono.weight(.medium))
+                                .foregroundStyle(palette.secondaryText)
+                                .padding(.horizontal, 11)
+                                .frame(height: QuickSuiteGeometry.formControlHeight)
+                                .background(palette.subtleFill, in: RoundedRectangle(cornerRadius: QuickSuiteRadii.item, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: QuickSuiteRadii.item, style: .continuous)
+                                        .strokeBorder(palette.controlBorder, lineWidth: 1)
+                                )
+                        }
+
+                        if let err = baseNameFieldError {
+                            Text(err)
+                                .font(QuickSuiteTypography.caption)
+                                .foregroundStyle(palette.danger.fg)
+                        }
                     }
                 }
 
                 GridRow {
                     Text("归档格式")
+                        .font(QuickSuiteTypography.body)
                         .foregroundStyle(palette.secondaryText)
-                        .frame(width: 86, alignment: .trailing)
+                        .frame(width: QuickSuiteGeometry.formLabelWidth, alignment: .trailing)
 
                     QuickSpringSegmentedControl(
                         items: formatSegmentItems,
@@ -333,10 +413,11 @@ struct CompressWorkspaceView: View {
                     )
                 }
 
-                GridRow {
+                GridRow(alignment: .top) {
                     Text("压缩级别")
+                        .font(QuickSuiteTypography.body)
                         .foregroundStyle(palette.secondaryText)
-                        .frame(width: 86, alignment: .trailing)
+                        .frame(width: QuickSuiteGeometry.formLabelWidth, height: QuickSuiteGeometry.formControlHeight, alignment: .trailing)
 
                     VStack(alignment: .leading, spacing: 4) {
                         QuickSpringSegmentedControl(
@@ -346,43 +427,41 @@ struct CompressWorkspaceView: View {
                         )
 
                         Text(L10n.compressionLevelHelp(compressionLevel))
-                            .font(.caption)
+                            .font(QuickSuiteTypography.caption)
                             .foregroundStyle(palette.secondaryText)
                     }
                 }
 
-                GridRow {
+                GridRow(alignment: .top) {
                     Text("保存到")
+                        .font(QuickSuiteTypography.body)
                         .foregroundStyle(palette.secondaryText)
-                        .frame(width: 86, alignment: .trailing)
+                        .frame(width: QuickSuiteGeometry.formLabelWidth, height: QuickSuiteGeometry.formControlHeight, alignment: .trailing)
 
-                    HStack(spacing: 8) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "folder.fill")
-                                .foregroundStyle(destinationURL != nil ? palette.accent : palette.secondaryText)
-                            Text(destinationURL?.path ?? "未选择保存目录…")
-                                .font(.callout)
-                                .foregroundStyle(destinationURL != nil ? palette.text : palette.secondaryText)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(palette.subtleFill, in: RoundedRectangle(cornerRadius: QuickSuiteRadii.item, style: .continuous))
+                    VStack(alignment: .leading, spacing: 4) {
+                        QuickZipPathPickerBar(
+                            displayPath: destinationURL?.path ?? "未选择保存目录…",
+                            isSelected: destinationURL != nil,
+                            isError: destinationFieldError != nil,
+                            shakeTrigger: destinationShake,
+                            buttonTitle: "选择…",
+                            onChoose: { chooseDestination() }
+                        )
 
-                        Button("选择…") {
-                            chooseDestination()
+                        if let err = destinationFieldError {
+                            Text(err)
+                                .font(QuickSuiteTypography.caption)
+                                .foregroundStyle(palette.danger.fg)
                         }
-                        .buttonStyle(QuickZipSecondaryPillButtonStyle())
                     }
                 }
             }
 
             Toggle("忽略 macOS 系统元数据文件（.DS_Store、__MACOSX）", isOn: $ignoreMacOSMetadata)
+                .font(QuickSuiteTypography.body)
                 .toggleStyle(.switch)
                 .controlSize(.small)
-                .padding(.leading, 102)
+                .padding(.leading, QuickSuiteGeometry.formLabelWidth + 14)
         }
         .padding(16)
         .quickZipCard()
@@ -391,31 +470,37 @@ struct CompressWorkspaceView: View {
     private var securityAndSplitCard: some View {
         VStack(alignment: .leading, spacing: 14) {
             Label("密码保护与分卷大小", systemImage: "lock.shield")
-                .font(.headline)
+                .font(QuickSuiteTypography.title)
                 .foregroundStyle(palette.text)
 
             // Password section
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Toggle("压缩文件使用密码加密（ZIP）", isOn: $enablePassword)
+                        .font(QuickSuiteTypography.body)
                         .toggleStyle(.switch)
                         .disabled(format != .zip)
 
                     Spacer()
 
                     if format != .zip {
-                        QuickZipStatusPill(text: "仅 ZIP 格式支持加密创建", tone: .neutral)
+                        Text("仅 ZIP 格式支持加密创建")
+                            .font(QuickSuiteTypography.caption)
+                            .foregroundStyle(palette.tertiaryText)
                     } else if enablePassword {
-                        QuickZipStatusPill(text: encryptionKind == .aes256 ? "WinZip AES-256" : "传统 ZipCrypto", tone: .green)
+                        Text(encryptionKind == .aes256 ? "WinZip AES-256" : "传统 ZipCrypto")
+                            .font(QuickSuiteTypography.caption)
+                            .foregroundStyle(palette.success.fg)
                     }
                 }
 
                 if format == .zip && enablePassword {
-                    Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 10) {
+                    Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 10) {
                         GridRow {
                             Text("加密算法")
+                                .font(QuickSuiteTypography.body)
                                 .foregroundStyle(palette.secondaryText)
-                                .frame(width: 86, alignment: .trailing)
+                                .frame(width: QuickSuiteGeometry.formLabelWidth, alignment: .trailing)
 
                             QuickSpringSegmentedControl(
                                 items: encryptionSegmentItems,
@@ -424,55 +509,82 @@ struct CompressWorkspaceView: View {
                             )
                         }
 
-                        GridRow {
+                        GridRow(alignment: .top) {
                             Text("加密密码")
+                                .font(QuickSuiteTypography.body)
                                 .foregroundStyle(palette.secondaryText)
-                                .frame(width: 86, alignment: .trailing)
+                                .frame(width: QuickSuiteGeometry.formLabelWidth, height: QuickSuiteGeometry.formControlHeight, alignment: .trailing)
 
-                            HStack(spacing: 8) {
-                                Group {
-                                    if revealPassword {
-                                        TextField("输入加密密码", text: $passwordText)
-                                    } else {
-                                        SecureField("输入加密密码", text: $passwordText)
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack(spacing: 8) {
+                                    QuickZipInputField(
+                                        placeholder: "输入加密密码",
+                                        text: $passwordText,
+                                        isSecure: !revealPassword,
+                                        isError: passwordFieldError != nil,
+                                        shakeTrigger: passwordShake,
+                                        onSubmit: { submitCompress() }
+                                    )
+
+                                    Button {
+                                        revealPassword.toggle()
+                                    } label: {
+                                        Image(systemName: revealPassword ? "eye.slash" : "eye")
+                                            .font(.system(size: 13, weight: .medium))
+                                            .foregroundStyle(palette.secondaryText)
+                                            .frame(width: QuickSuiteGeometry.formControlHeight, height: QuickSuiteGeometry.formControlHeight)
+                                            .background(palette.subtleFill, in: RoundedRectangle(cornerRadius: QuickSuiteRadii.item, style: .continuous))
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: QuickSuiteRadii.item, style: .continuous)
+                                                    .strokeBorder(palette.controlBorder, lineWidth: 1)
+                                            )
                                     }
-                                }
-                                .textFieldStyle(.roundedBorder)
+                                    .buttonStyle(.plain)
+                                    .help(revealPassword ? "隐藏密码" : "显示密码")
 
-                                Button {
-                                    revealPassword.toggle()
-                                } label: {
-                                    Image(systemName: revealPassword ? "eye.slash" : "eye")
-                                }
-                                .buttonStyle(.borderless)
-                                .help(revealPassword ? "隐藏密码" : "显示密码")
-
-                                if settings.hasSavedKeychainPassword {
-                                    Button("填入默认密码") {
-                                        if let saved = KeychainPasswordStore.loadPassword() {
-                                            passwordText = saved
-                                            confirmPasswordText = saved
+                                    if settings.hasSavedKeychainPassword {
+                                        Button("填入默认密码") {
+                                            if let saved = KeychainPasswordStore.loadPassword() {
+                                                passwordText = saved
+                                                confirmPasswordText = saved
+                                            }
                                         }
+                                        .buttonStyle(QuickZipSecondaryPillButtonStyle(fixedHeight: QuickSuiteGeometry.formControlHeight))
                                     }
-                                    .buttonStyle(QuickZipSecondaryPillButtonStyle())
-                                    .controlSize(.small)
+                                }
+
+                                QuickZipPasswordStrengthBar(password: passwordText)
+
+                                if let err = passwordFieldError {
+                                    Text(err)
+                                        .font(QuickSuiteTypography.caption)
+                                        .foregroundStyle(palette.danger.fg)
                                 }
                             }
                         }
 
-                        GridRow {
+                        GridRow(alignment: .top) {
                             Text("确认密码")
+                                .font(QuickSuiteTypography.body)
                                 .foregroundStyle(palette.secondaryText)
-                                .frame(width: 86, alignment: .trailing)
+                                .frame(width: QuickSuiteGeometry.formLabelWidth, height: QuickSuiteGeometry.formControlHeight, alignment: .trailing)
 
-                            Group {
-                                if revealPassword {
-                                    TextField("再次输入以防输错（可选）", text: $confirmPasswordText)
-                                } else {
-                                    SecureField("再次输入以防输错（可选）", text: $confirmPasswordText)
+                            VStack(alignment: .leading, spacing: 4) {
+                                QuickZipInputField(
+                                    placeholder: "再次输入以防输错（可选）",
+                                    text: $confirmPasswordText,
+                                    isSecure: !revealPassword,
+                                    isError: confirmPasswordFieldError != nil,
+                                    shakeTrigger: confirmPasswordShake,
+                                    onSubmit: { submitCompress() }
+                                )
+
+                                if let err = confirmPasswordFieldError {
+                                    Text(err)
+                                        .font(QuickSuiteTypography.caption)
+                                        .foregroundStyle(palette.danger.fg)
                                 }
                             }
-                            .textFieldStyle(.roundedBorder)
                         }
                     }
                 }
@@ -480,52 +592,69 @@ struct CompressWorkspaceView: View {
 
             Rectangle().fill(palette.divider).frame(height: 1)
 
-            // Split volume size section
-            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 10) {
-                GridRow {
+            // Split volume size section with explicit uncompressed estimate note
+            Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 10) {
+                GridRow(alignment: .top) {
                     Text("分卷大小")
+                        .font(QuickSuiteTypography.body)
                         .foregroundStyle(palette.secondaryText)
-                        .frame(width: 86, alignment: .trailing)
+                        .frame(width: QuickSuiteGeometry.formLabelWidth, height: QuickSuiteGeometry.formControlHeight, alignment: .trailing)
 
-                    HStack(spacing: 10) {
-                        Picker("", selection: $splitPreset) {
-                            ForEach(SplitSizePreset.allCases, id: \.self) { preset in
-                                Text(preset.displayTitle).tag(preset)
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 10) {
+                            Picker("", selection: $splitPreset) {
+                                ForEach(SplitSizePreset.allCases, id: \.self) { preset in
+                                    Text(preset.displayTitle).tag(preset)
+                                }
                             }
-                        }
-                        .labelsHidden()
-                        .frame(width: 170)
+                            .labelsHidden()
+                            .frame(width: 170, height: QuickSuiteGeometry.formControlHeight)
 
-                        if splitPreset == .custom {
+                            if splitPreset == .custom {
+                                HStack(spacing: 6) {
+                                    QuickZipNumberField(placeholder: "MB", value: $customSplitMB)
+                                        .frame(width: 88)
+                                    Text("MB")
+                                        .font(QuickSuiteTypography.body)
+                                        .foregroundStyle(palette.secondaryText)
+                                }
+                            }
+
+                            Spacer(minLength: 0)
+                        }
+
+                        if splitPreset != .none {
                             HStack(spacing: 6) {
-                                TextField("MB", value: $customSplitMB, format: .number)
-                                    .textFieldStyle(.roundedBorder)
-                                    .frame(width: 84)
-                                    .monospacedDigit()
-                                Text("MB")
+                                Image(systemName: "square.stack.3d.up")
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(palette.accent)
+                                if let est = estimatedSplitVolumes {
+                                    Text(
+                                        est > 1
+                                            ? "约 \(est) 个分卷（.001 起）· 按未压缩体积估算"
+                                            : "未超出单卷上限，将输出单文件 · 按未压缩体积估算"
+                                    )
+                                    .font(QuickSuiteTypography.caption.monospacedDigit())
                                     .foregroundStyle(palette.secondaryText)
+                                } else {
+                                    Text("添加待压缩文件后实时估算分卷数（按未压缩体积估算）")
+                                        .font(QuickSuiteTypography.caption)
+                                        .foregroundStyle(palette.secondaryText)
+                                }
                             }
-                        }
-
-                        Spacer()
-
-                        if let est = estimatedSplitVolumes {
-                            QuickZipStatusPill(
-                                text: est > 1 ? "约 \(est) 个分卷（.001 起）" : "未超出单卷上限，将输出单文件",
-                                tone: est > 1 ? .accent : .neutral
-                            )
                         }
                     }
                 }
             }
 
-            if let reason = validationReason {
+            if busyState.isBusy {
                 HStack(spacing: 6) {
-                    Image(systemName: "info.circle")
-                        .foregroundStyle(palette.secondaryText)
-                    Text(reason)
-                        .font(.caption)
-                        .foregroundStyle(palette.secondaryText)
+                    Image(systemName: "hourglass")
+                        .font(.system(size: 11))
+                        .foregroundStyle(palette.warning.fg)
+                    Text("当前已有归档任务正在运行，请稍候")
+                        .font(QuickSuiteTypography.caption)
+                        .foregroundStyle(palette.warning.fg)
                 }
                 .padding(.top, 2)
             }
@@ -571,12 +700,10 @@ struct CompressWorkspaceView: View {
         }
         guard !newURLs.isEmpty else { return }
 
-        // Suggest destination immediately from first source parent
         if destinationURL == nil, let first = newURLs.first {
             destinationURL = first.deletingLastPathComponent()
         }
 
-        // Insert quickly with 0 size then compute exact sizes asynchronously off main thread
         for u in newURLs {
             var isDir: ObjCBool = false
             FileManager.default.fileExists(atPath: u.path, isDirectory: &isDir)
@@ -652,7 +779,29 @@ struct CompressWorkspaceView: View {
     }
 
     private func submitCompress() {
-        guard validationReason == nil, let dest = destinationURL else { return }
+        guard !busyState.isBusy else { return }
+        hasAttemptedSubmit = true
+
+        if hasAnyBlockingValidationError {
+            if entries.isEmpty || !duplicateNameKeys.isEmpty {
+                filesShake += 1
+            }
+            if baseNameFieldError != nil {
+                baseNameShake += 1
+            }
+            if destinationFieldError != nil {
+                destinationShake += 1
+            }
+            if passwordFieldError != nil {
+                passwordShake += 1
+            }
+            if confirmPasswordFieldError != nil {
+                confirmPasswordShake += 1
+            }
+            return
+        }
+
+        guard let dest = destinationURL else { return }
         let usePassword = (format == .zip && enablePassword && !passwordText.isEmpty) ? passwordText : nil
         let useEnc: ArchiveWriteEncryption = usePassword != nil ? encryptionKind : .none
 
@@ -670,6 +819,7 @@ struct CompressWorkspaceView: View {
             isBackgroundSilent: false
         )
         if started {
+            hasAttemptedSubmit = false
             settings.showBanner("已开始压缩「\(finalFileNamePreview)」…", isError: false)
         }
     }

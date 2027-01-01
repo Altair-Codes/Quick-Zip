@@ -5,6 +5,7 @@ import Observation
 
 enum ArchiveTaskKind: Equatable, Sendable {
     case extract
+    case dragOutExtract
     case create
 }
 
@@ -23,6 +24,8 @@ struct TaskCapsuleState: Equatable, Identifiable {
     var splitPartCount: Int = 1
     var isEncrypted: Bool = false
     var errorMessage: String?
+    /// Non-nil when a drag-out extraction fails or is cancelled and can be retried with one click.
+    var retryableDragOutContext: DragOutExtractContext? = nil
 
     var isRunning: Bool {
         switch phase {
@@ -31,6 +34,10 @@ struct TaskCapsuleState: Equatable, Identifiable {
         case .succeeded, .cancelled, .failed:
             return false
         }
+    }
+
+    var canRetry: Bool {
+        retryableDragOutContext != nil && (phase == .failed || phase == .cancelled)
     }
 
     var fractionCompleted: Double? {
@@ -61,14 +68,24 @@ struct TaskCapsuleState: Equatable, Identifiable {
 }
 
 struct PendingPasswordChallenge: Equatable, Identifiable {
+    enum Purpose: Equatable {
+        case extract(
+            destinationDirectory: URL,
+            selectedEntryIDs: Set<UInt64>?,
+            selectedDirectoryPaths: Set<String>?,
+            stripPathPrefix: String?,
+            outputMode: ExtractOutputMode,
+            isBackgroundSilent: Bool,
+            dragOutContext: DragOutExtractContext?
+        )
+        case preview(row: ArchiveTableRow)
+    }
+
     let id = UUID()
     let ownerWindowID: UUID
     let archiveURL: URL
-    let destinationDirectory: URL
-    let selectedEntryIDs: Set<UInt64>?
     let encoding: FilenameEncoding
-    let outputMode: ExtractOutputMode
-    let isBackgroundSilent: Bool
+    let purpose: Purpose
     var errorMessage: String?
 }
 
@@ -97,11 +114,14 @@ final class GlobalArchiveTaskCoordinator {
 
     private(set) var activeTask: TaskCapsuleState?
     private(set) var completedByWindow: [UUID: TaskCapsuleState] = [:]
+    private(set) var lastFailedDragOutByWindow: [UUID: DragOutExtractContext] = [:]
     var pendingPasswordChallenge: PendingPasswordChallenge?
 
     @ObservationIgnored private var activeCancellationToken: CancellationToken?
     @ObservationIgnored private var pendingWindowCloseHandlers: [UUID: () -> Void] = [:]
     @ObservationIgnored private var pausedVisualWindowIDs: Set<UUID> = []
+    @ObservationIgnored private var pendingPreviewHandlers: [UUID: (String?) -> Void] = [:]
+    @ObservationIgnored private var activeDragOutCompletions: [UUID: @Sendable (Result<ExtractResult, Error>) -> Void] = [:]
 
     @ObservationIgnored private lazy var engineQueue = DispatchQueue(label: "com.altair.quickzip.engine", qos: .utility)
 
@@ -130,6 +150,7 @@ final class GlobalArchiveTaskCoordinator {
     func dismissCompletedCapsule(for windowID: UUID) {
         completedByWindow.removeValue(forKey: windowID)
         completedByWindow.removeValue(forKey: Self.backgroundTaskOwnerID)
+        lastFailedDragOutByWindow.removeValue(forKey: windowID)
     }
 
     func setVisualUpdatesPaused(_ paused: Bool, for windowID: UUID) {
@@ -143,9 +164,11 @@ final class GlobalArchiveTaskCoordinator {
     func windowDidClose(_ windowID: UUID) {
         pausedVisualWindowIDs.remove(windowID)
         completedByWindow.removeValue(forKey: windowID)
+        lastFailedDragOutByWindow.removeValue(forKey: windowID)
         pendingWindowCloseHandlers.removeValue(forKey: windowID)
-        if pendingPasswordChallenge?.ownerWindowID == windowID {
+        if let challenge = pendingPasswordChallenge, challenge.ownerWindowID == windowID {
             pendingPasswordChallenge = nil
+            pendingPreviewHandlers.removeValue(forKey: challenge.id)?(nil)
         }
         if isWindowOwningActiveTask(windowID) {
             cancelActiveTask()
@@ -171,6 +194,67 @@ final class GlobalArchiveTaskCoordinator {
         activeTask = current
     }
 
+    /// Requests the archive password using the existing window `PasswordSheet` for QuickLook preview.
+    func requestPasswordForPreview(
+        ownerWindowID: UUID,
+        archiveURL: URL,
+        row: ArchiveTableRow,
+        encoding: FilenameEncoding,
+        errorMessage: String? = nil,
+        onResolution: @escaping (String?) -> Void
+    ) {
+        if let previous = pendingPasswordChallenge, previous.ownerWindowID == ownerWindowID {
+            pendingPreviewHandlers.removeValue(forKey: previous.id)?(nil)
+        }
+        let challenge = PendingPasswordChallenge(
+            ownerWindowID: ownerWindowID,
+            archiveURL: archiveURL,
+            encoding: encoding,
+            purpose: .preview(row: row),
+            errorMessage: errorMessage
+        )
+        pendingPreviewHandlers[challenge.id] = onResolution
+        pendingPasswordChallenge = challenge
+    }
+
+    // MARK: - Start Drag-Out Extract & Retry
+
+    /// Executes an asynchronous drag-out extraction via `ArchiveEngine` with live progress in the
+    /// Dynamic Island task capsule and records failed context for one-click retry.
+    @discardableResult
+    func startDragOutExtract(
+        context: DragOutExtractContext,
+        password: String? = nil,
+        completion: (@Sendable (Result<ExtractResult, Error>) -> Void)? = nil
+    ) -> Bool {
+        let entryIDs: Set<UInt64>? = context.selectedEntryIDs.isEmpty ? nil : context.selectedEntryIDs
+        let dirPaths: Set<String>? = context.selectedDirectoryPaths.isEmpty ? nil : context.selectedDirectoryPaths
+        return startExtractInternal(
+            ownerWindowID: context.ownerWindowID,
+            taskKind: .dragOutExtract,
+            archiveURL: context.archiveURL,
+            destinationDirectory: context.destinationDirectory,
+            selectedEntryIDs: entryIDs,
+            selectedDirectoryPaths: dirPaths,
+            stripPathPrefix: context.stripPathPrefix,
+            encoding: context.encoding,
+            password: password,
+            outputMode: .directIntoDestination,
+            isBackgroundSilent: false,
+            dragOutContext: context,
+            completion: completion
+        )
+    }
+
+    /// Retries the most recent failed or cancelled drag-out extraction for `windowID`.
+    @discardableResult
+    func retryLastFailedDragOut(for windowID: UUID, completion: (@Sendable (Result<ExtractResult, Error>) -> Void)? = nil) -> Bool {
+        guard let context = completedByWindow[windowID]?.retryableDragOutContext ?? lastFailedDragOutByWindow[windowID] else {
+            return false
+        }
+        return startDragOutExtract(context: context, password: nil, completion: completion)
+    }
+
     // MARK: - Start Extract
 
     @discardableResult
@@ -179,10 +263,44 @@ final class GlobalArchiveTaskCoordinator {
         archiveURL: URL,
         destinationDirectory: URL,
         selectedEntryIDs: Set<UInt64>?,
+        selectedDirectoryPaths: Set<String>? = nil,
+        stripPathPrefix: String? = nil,
         encoding: FilenameEncoding,
         password: String? = nil,
         outputMode: ExtractOutputMode = .intoSubfolder,
         isBackgroundSilent: Bool = false
+    ) -> Bool {
+        startExtractInternal(
+            ownerWindowID: ownerWindowID,
+            taskKind: .extract,
+            archiveURL: archiveURL,
+            destinationDirectory: destinationDirectory,
+            selectedEntryIDs: selectedEntryIDs,
+            selectedDirectoryPaths: selectedDirectoryPaths,
+            stripPathPrefix: stripPathPrefix,
+            encoding: encoding,
+            password: password,
+            outputMode: outputMode,
+            isBackgroundSilent: isBackgroundSilent,
+            dragOutContext: nil,
+            completion: nil
+        )
+    }
+
+    private func startExtractInternal(
+        ownerWindowID: UUID,
+        taskKind: ArchiveTaskKind,
+        archiveURL: URL,
+        destinationDirectory: URL,
+        selectedEntryIDs: Set<UInt64>?,
+        selectedDirectoryPaths: Set<String>?,
+        stripPathPrefix: String?,
+        encoding: FilenameEncoding,
+        password: String?,
+        outputMode: ExtractOutputMode,
+        isBackgroundSilent: Bool,
+        dragOutContext: DragOutExtractContext?,
+        completion: (@Sendable (Result<ExtractResult, Error>) -> Void)?
     ) -> Bool {
         guard !isEngineBusy else { return false }
 
@@ -190,21 +308,31 @@ final class GlobalArchiveTaskCoordinator {
         let engineConfig = settings.engineConfig
         let budget = settings.resourceBudget
         let revealAfter = settings.preferences.revealInFinderAfterComplete
-        let trashAfter = settings.preferences.moveArchiveToTrashAfterExtract && (selectedEntryIDs == nil)
+        let trashAfter = taskKind == .extract
+            && settings.preferences.moveArchiveToTrashAfterExtract
+            && (selectedEntryIDs == nil)
+            && (selectedDirectoryPaths == nil)
         let playSound = settings.preferences.playCompletionSound
 
         let taskID = UUID()
         let token = CancellationToken()
         activeCancellationToken = token
         completedByWindow.removeValue(forKey: ownerWindowID)
-        if pendingPasswordChallenge?.ownerWindowID == ownerWindowID {
+        if taskKind == .dragOutExtract {
+            lastFailedDragOutByWindow.removeValue(forKey: ownerWindowID)
+        }
+        if let completion {
+            activeDragOutCompletions[taskID] = completion
+        }
+        if let existingChallenge = pendingPasswordChallenge, existingChallenge.ownerWindowID == ownerWindowID {
             pendingPasswordChallenge = nil
+            pendingPreviewHandlers.removeValue(forKey: existingChallenge.id)?(nil)
         }
 
         let initial = TaskCapsuleState(
             id: taskID,
             ownerWindowID: ownerWindowID,
-            kind: .extract,
+            kind: taskKind,
             phase: .preparing,
             processedBytes: 0,
             totalBytes: nil,
@@ -220,6 +348,8 @@ final class GlobalArchiveTaskCoordinator {
             archiveURL: archiveURL,
             destinationDirectory: destinationDirectory,
             selectedEntryIDs: selectedEntryIDs,
+            selectedDirectoryPaths: selectedDirectoryPaths,
+            stripPathPrefix: stripPathPrefix,
             encoding: encoding,
             password: password,
             outputMode: outputMode,
@@ -248,18 +378,21 @@ final class GlobalArchiveTaskCoordinator {
                     try? FileManager.default.trashItem(at: archiveURL, resultingItemURL: nil)
                 }
                 Task { @MainActor in
+                    coordinator.lastFailedDragOutByWindow.removeValue(forKey: ownerWindowID)
                     coordinator.finishTask(
                         taskID: taskID,
                         ownerWindowID: ownerWindowID,
-                        kind: .extract,
+                        kind: taskKind,
                         phase: .succeeded,
                         outputURL: result.outputURL,
                         outputFileSize: result.totalBytesWritten,
                         inputBytesRead: archiveFileSize,
                         splitPartCount: 1,
                         isEncrypted: !(password?.isEmpty ?? true),
-                        errorMessage: nil
+                        errorMessage: nil,
+                        retryableDragOutContext: nil
                     )
+                    coordinator.deliverDragOutCompletion(taskID: taskID, result: .success(result))
                     settings.recordRecentActivity(RecentArchiveActivity(
                         kind: "extract",
                         title: result.outputURL.lastPathComponent,
@@ -283,25 +416,34 @@ final class GlobalArchiveTaskCoordinator {
                         err,
                         taskID: taskID,
                         ownerWindowID: ownerWindowID,
+                        taskKind: taskKind,
                         archiveURL: archiveURL,
                         destinationDirectory: destinationDirectory,
                         selectedEntryIDs: selectedEntryIDs,
+                        selectedDirectoryPaths: selectedDirectoryPaths,
+                        stripPathPrefix: stripPathPrefix,
                         encoding: encoding,
                         outputMode: outputMode,
                         isBackgroundSilent: isBackgroundSilent,
-                        hadPassword: password != nil && !(password?.isEmpty ?? true)
+                        hadPassword: password != nil && !(password?.isEmpty ?? true),
+                        dragOutContext: dragOutContext
                     )
                 }
             } catch {
                 Task { @MainActor in
+                    if let dragOutContext {
+                        coordinator.lastFailedDragOutByWindow[ownerWindowID] = dragOutContext
+                    }
                     coordinator.finishTask(
                         taskID: taskID,
                         ownerWindowID: ownerWindowID,
-                        kind: .extract,
+                        kind: taskKind,
                         phase: .failed,
                         outputURL: nil,
-                        errorMessage: L10n.userMessage(for: error)
+                        errorMessage: L10n.userMessage(for: error),
+                        retryableDragOutContext: dragOutContext
                     )
+                    coordinator.deliverDragOutCompletion(taskID: taskID, result: .failure(error))
                 }
             }
         }
@@ -447,35 +589,71 @@ final class GlobalArchiveTaskCoordinator {
     func submitPassword(_ password: String) {
         guard let challenge = pendingPasswordChallenge else { return }
         pendingPasswordChallenge = nil
-        _ = startExtract(
-            ownerWindowID: challenge.ownerWindowID,
-            archiveURL: challenge.archiveURL,
-            destinationDirectory: challenge.destinationDirectory,
-            selectedEntryIDs: challenge.selectedEntryIDs,
-            encoding: challenge.encoding,
-            password: password,
-            outputMode: challenge.outputMode,
-            isBackgroundSilent: challenge.isBackgroundSilent
-        )
+        switch challenge.purpose {
+        case .preview:
+            let handler = pendingPreviewHandlers.removeValue(forKey: challenge.id)
+            handler?(password)
+
+        case let .extract(
+            destinationDirectory,
+            selectedEntryIDs,
+            selectedDirectoryPaths,
+            stripPathPrefix,
+            outputMode,
+            isBackgroundSilent,
+            dragOutContext
+        ):
+            let kind: ArchiveTaskKind = dragOutContext != nil ? .dragOutExtract : .extract
+            _ = startExtractInternal(
+                ownerWindowID: challenge.ownerWindowID,
+                taskKind: kind,
+                archiveURL: challenge.archiveURL,
+                destinationDirectory: destinationDirectory,
+                selectedEntryIDs: selectedEntryIDs,
+                selectedDirectoryPaths: selectedDirectoryPaths,
+                stripPathPrefix: stripPathPrefix,
+                encoding: challenge.encoding,
+                password: password,
+                outputMode: outputMode,
+                isBackgroundSilent: isBackgroundSilent,
+                dragOutContext: dragOutContext,
+                completion: nil
+            )
+        }
     }
 
     func cancelPasswordChallenge() {
         guard let challenge = pendingPasswordChallenge else { return }
         pendingPasswordChallenge = nil
-        let cancelled = TaskCapsuleState(
-            id: UUID(),
-            ownerWindowID: challenge.ownerWindowID,
-            kind: .extract,
-            phase: .cancelled,
-            processedBytes: 0,
-            totalBytes: nil,
-            processedItems: 0,
-            totalItems: nil
-        )
-        completedByWindow[challenge.ownerWindowID] = cancelled
+        switch challenge.purpose {
+        case .preview:
+            pendingPreviewHandlers.removeValue(forKey: challenge.id)?(nil)
+
+        case let .extract(_, _, _, _, _, _, dragOutContext):
+            if let dragOutContext {
+                lastFailedDragOutByWindow[challenge.ownerWindowID] = dragOutContext
+            }
+            let cancelled = TaskCapsuleState(
+                id: UUID(),
+                ownerWindowID: challenge.ownerWindowID,
+                kind: dragOutContext != nil ? .dragOutExtract : .extract,
+                phase: .cancelled,
+                processedBytes: 0,
+                totalBytes: nil,
+                processedItems: 0,
+                totalItems: nil,
+                retryableDragOutContext: dragOutContext
+            )
+            completedByWindow[challenge.ownerWindowID] = cancelled
+        }
     }
 
     // MARK: - Private State Updates
+
+    private func deliverDragOutCompletion(taskID: UUID, result: Result<ExtractResult, Error>) {
+        guard let completion = activeDragOutCompletions.removeValue(forKey: taskID) else { return }
+        completion(result)
+    }
 
     private func applyProgress(_ progress: TaskProgress, ownerWindowID: UUID) {
         guard var current = activeTask, current.id == progress.taskID else { return }
@@ -497,28 +675,52 @@ final class GlobalArchiveTaskCoordinator {
         _ error: ArchiveError,
         taskID: UUID,
         ownerWindowID: UUID,
+        taskKind: ArchiveTaskKind,
         archiveURL: URL,
         destinationDirectory: URL,
         selectedEntryIDs: Set<UInt64>?,
+        selectedDirectoryPaths: Set<String>?,
+        stripPathPrefix: String?,
         encoding: FilenameEncoding,
         outputMode: ExtractOutputMode,
         isBackgroundSilent: Bool,
-        hadPassword: Bool
+        hadPassword: Bool,
+        dragOutContext: DragOutExtractContext?
     ) {
+        let purpose: PendingPasswordChallenge.Purpose = .extract(
+            destinationDirectory: destinationDirectory,
+            selectedEntryIDs: selectedEntryIDs,
+            selectedDirectoryPaths: selectedDirectoryPaths,
+            stripPathPrefix: stripPathPrefix,
+            outputMode: outputMode,
+            isBackgroundSilent: isBackgroundSilent,
+            dragOutContext: dragOutContext
+        )
+
         switch error {
         case .cancelled:
-            finishTask(taskID: taskID, ownerWindowID: ownerWindowID, kind: .extract, phase: .cancelled, outputURL: nil, errorMessage: nil)
+            if let dragOutContext {
+                lastFailedDragOutByWindow[ownerWindowID] = dragOutContext
+            }
+            finishTask(
+                taskID: taskID,
+                ownerWindowID: ownerWindowID,
+                kind: taskKind,
+                phase: .cancelled,
+                outputURL: nil,
+                errorMessage: nil,
+                retryableDragOutContext: dragOutContext
+            )
+            deliverDragOutCompletion(taskID: taskID, result: .failure(error))
 
         case .passwordRequired:
             clearActiveTaskOnly(taskID: taskID)
+            deliverDragOutCompletion(taskID: taskID, result: .failure(error))
             let challenge = PendingPasswordChallenge(
                 ownerWindowID: ownerWindowID,
                 archiveURL: archiveURL,
-                destinationDirectory: destinationDirectory,
-                selectedEntryIDs: selectedEntryIDs,
                 encoding: encoding,
-                outputMode: outputMode,
-                isBackgroundSilent: isBackgroundSilent,
+                purpose: purpose,
                 errorMessage: nil
             )
             if isBackgroundSilent {
@@ -529,14 +731,12 @@ final class GlobalArchiveTaskCoordinator {
 
         case .passwordIncorrectOrCorrupt:
             clearActiveTaskOnly(taskID: taskID)
+            deliverDragOutCompletion(taskID: taskID, result: .failure(error))
             let challenge = PendingPasswordChallenge(
                 ownerWindowID: ownerWindowID,
                 archiveURL: archiveURL,
-                destinationDirectory: destinationDirectory,
-                selectedEntryIDs: selectedEntryIDs,
                 encoding: encoding,
-                outputMode: outputMode,
-                isBackgroundSilent: isBackgroundSilent,
+                purpose: purpose,
                 errorMessage: L10n.text("error.password_incorrect_or_corrupt")
             )
             if isBackgroundSilent {
@@ -554,14 +754,12 @@ final class GlobalArchiveTaskCoordinator {
             }()
             if isLikelyWrongPassword {
                 clearActiveTaskOnly(taskID: taskID)
+                deliverDragOutCompletion(taskID: taskID, result: .failure(error))
                 let challenge = PendingPasswordChallenge(
                     ownerWindowID: ownerWindowID,
                     archiveURL: archiveURL,
-                    destinationDirectory: destinationDirectory,
-                    selectedEntryIDs: selectedEntryIDs,
                     encoding: encoding,
-                    outputMode: outputMode,
-                    isBackgroundSilent: isBackgroundSilent,
+                    purpose: purpose,
                     errorMessage: L10n.text("error.password_incorrect_or_corrupt")
                 )
                 if isBackgroundSilent {
@@ -570,7 +768,19 @@ final class GlobalArchiveTaskCoordinator {
                     pendingPasswordChallenge = challenge
                 }
             } else {
-                finishTask(taskID: taskID, ownerWindowID: ownerWindowID, kind: .extract, phase: .failed, outputURL: nil, errorMessage: L10n.userMessage(for: error))
+                if let dragOutContext {
+                    lastFailedDragOutByWindow[ownerWindowID] = dragOutContext
+                }
+                finishTask(
+                    taskID: taskID,
+                    ownerWindowID: ownerWindowID,
+                    kind: taskKind,
+                    phase: .failed,
+                    outputURL: nil,
+                    errorMessage: L10n.userMessage(for: error),
+                    retryableDragOutContext: dragOutContext
+                )
+                deliverDragOutCompletion(taskID: taskID, result: .failure(error))
                 if isBackgroundSilent {
                     QuickZipSettingsStore.shared.showBanner("解压失败：\(L10n.userMessage(for: error))", isError: true)
                 }
@@ -581,6 +791,18 @@ final class GlobalArchiveTaskCoordinator {
     /// Presents a compact native macOS password alert when a silent background Finder right-click
     /// encounters a password-protected archive (avoids forcing the entire main window open).
     private func promptPasswordModally(for challenge: PendingPasswordChallenge) {
+        guard case let .extract(
+            destinationDirectory,
+            selectedEntryIDs,
+            selectedDirectoryPaths,
+            stripPathPrefix,
+            outputMode,
+            _,
+            _
+        ) = challenge.purpose else {
+            return
+        }
+
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.messageText = "输入解压密码"
@@ -602,11 +824,13 @@ final class GlobalArchiveTaskCoordinator {
                 _ = startExtract(
                     ownerWindowID: challenge.ownerWindowID,
                     archiveURL: challenge.archiveURL,
-                    destinationDirectory: challenge.destinationDirectory,
-                    selectedEntryIDs: challenge.selectedEntryIDs,
+                    destinationDirectory: destinationDirectory,
+                    selectedEntryIDs: selectedEntryIDs,
+                    selectedDirectoryPaths: selectedDirectoryPaths,
+                    stripPathPrefix: stripPathPrefix,
                     encoding: challenge.encoding,
                     password: pwd,
-                    outputMode: challenge.outputMode,
+                    outputMode: outputMode,
                     isBackgroundSilent: true
                 )
                 return
@@ -634,7 +858,8 @@ final class GlobalArchiveTaskCoordinator {
         inputBytesRead: UInt64? = nil,
         splitPartCount: Int = 1,
         isEncrypted: Bool = false,
-        errorMessage: String?
+        errorMessage: String?,
+        retryableDragOutContext: DragOutExtractContext? = nil
     ) {
         var terminal = activeTask ?? TaskCapsuleState(
             id: taskID,
@@ -653,6 +878,7 @@ final class GlobalArchiveTaskCoordinator {
         terminal.splitPartCount = splitPartCount
         terminal.isEncrypted = isEncrypted
         terminal.errorMessage = errorMessage
+        terminal.retryableDragOutContext = retryableDragOutContext
 
         activeTask = nil
         activeCancellationToken = nil

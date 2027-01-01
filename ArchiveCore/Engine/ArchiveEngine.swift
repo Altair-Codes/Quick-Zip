@@ -312,8 +312,14 @@ public struct ArchiveEngine: Sendable {
             )
 
             let targetEntries: [ArchiveEntry]
-            if let requestedIDs = request.selectedEntryIDs, !requestedIDs.isEmpty {
-                let idSet = Self.expandSelectedDirectoryIDs(requestedIDs: requestedIDs, allEntries: entries)
+            let hasSelectedIDs = !(request.selectedEntryIDs?.isEmpty ?? true)
+            let hasSelectedDirPaths = !(request.selectedDirectoryPaths?.isEmpty ?? true)
+            if hasSelectedIDs || hasSelectedDirPaths {
+                let idSet = Self.expandSelectedEntries(
+                    requestedIDs: request.selectedEntryIDs ?? [],
+                    requestedDirectoryPaths: request.selectedDirectoryPaths ?? [],
+                    allEntries: entries
+                )
                 expandedSelectedIDs = idSet
                 targetEntries = entries.filter { idSet.contains($0.id) }
             } else {
@@ -382,6 +388,18 @@ public struct ArchiveEngine: Sendable {
         defer { fdWriter.close() }
 
         let namespaceTracker = ExtractionNamespaceTracker()
+        let stripComponents: [String]
+        if let rawPrefix = request.stripPathPrefix?.trimmingCharacters(in: CharacterSet(charactersIn: "/")),
+           !rawPrefix.isEmpty {
+            let safePrefix = try SafePathValidator.validate(
+                rawPath: rawPrefix,
+                isDirectory: true,
+                maxDepth: request.budget.maxDirectoryDepth
+            )
+            stripComponents = safePrefix.components
+        } else {
+            stripComponents = []
+        }
 
         // 5. Open reader & stream entries safely into FD-confined staging
         var readerPtr: OpaquePointer?
@@ -485,11 +503,22 @@ public struct ArchiveEngine: Sendable {
                     break // Single stream produces one output file
                 }
 
-                let safePath = try SafePathValidator.validate(
+                let validatedPath = try SafePathValidator.validate(
                     rawPath: rawPath,
                     isDirectory: kind == .directory,
                     maxDepth: request.budget.maxDirectoryDepth
                 )
+                let safePath: SafeRelativePath
+                if !stripComponents.isEmpty,
+                   validatedPath.components.count > stripComponents.count,
+                   Array(validatedPath.components.prefix(stripComponents.count)) == stripComponents {
+                    safePath = SafeRelativePath(
+                        components: Array(validatedPath.components.dropFirst(stripComponents.count)),
+                        isDirectory: validatedPath.isDirectory
+                    )
+                } else {
+                    safePath = validatedPath
+                }
                 try namespaceTracker.register(safePath)
 
                 if kind == .directory {
@@ -1222,11 +1251,32 @@ public struct ArchiveEngine: Sendable {
 
     /// Expands any selected directory entry IDs so that all descendant files/subdirectories inside them are extracted too.
     public static func expandSelectedDirectoryIDs(requestedIDs: Set<UInt64>, allEntries: [ArchiveEntry]) -> Set<UInt64> {
+        expandSelectedEntries(requestedIDs: requestedIDs, requestedDirectoryPaths: [], allEntries: allEntries)
+    }
+
+    /// Expands selected entry IDs and/or explicit relative directory paths (supporting synthetic directories
+    /// that lack explicit directory records inside legacy ZIPs) so all nested descendants are included.
+    public static func expandSelectedEntries(
+        requestedIDs: Set<UInt64>,
+        requestedDirectoryPaths: Set<String>,
+        allEntries: [ArchiveEntry]
+    ) -> Set<UInt64> {
         var expanded = requestedIDs
         var selectedDirPrefixes: [String] = []
 
         for entry in allEntries where requestedIDs.contains(entry.id) && entry.kind == .directory {
-            let trimmed = entry.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            let trimmed = entry.path
+                .replacingOccurrences(of: "\\", with: "/")
+                .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            if !trimmed.isEmpty {
+                selectedDirPrefixes.append(trimmed + "/")
+            }
+        }
+
+        for dirPath in requestedDirectoryPaths {
+            let trimmed = dirPath
+                .replacingOccurrences(of: "\\", with: "/")
+                .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
             if !trimmed.isEmpty {
                 selectedDirPrefixes.append(trimmed + "/")
             }
@@ -1234,7 +1284,9 @@ public struct ArchiveEngine: Sendable {
 
         if !selectedDirPrefixes.isEmpty {
             for entry in allEntries {
-                let normPath = entry.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+                let normPath = entry.path
+                    .replacingOccurrences(of: "\\", with: "/")
+                    .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
                 for prefix in selectedDirPrefixes {
                     if normPath.hasPrefix(prefix) || (normPath + "/") == prefix {
                         expanded.insert(entry.id)

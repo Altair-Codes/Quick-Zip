@@ -7,6 +7,7 @@ struct ArchiveBrowserView: View {
     let isEngineBusy: Bool
 
     @Environment(\.quickSuitePalette) private var palette
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
         VStack(spacing: 0) {
@@ -25,14 +26,16 @@ struct ArchiveBrowserView: View {
                 VStack(spacing: 10) {
                     ProgressView()
                     Text("正在读取归档目录…")
-                        .font(.callout)
+                        .font(QuickSuiteTypography.body)
                         .foregroundStyle(palette.secondaryText)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(palette.canvas)
             }
         }
-        .background(palette.canvas)
+        .background(reduceTransparency ? palette.canvas : palette.elevated.opacity(palette.isDark ? 0.42 : 0.52))
+        .onChange(of: model.selectedEntryIDs) { _, _ in
+            model.refreshQuickLookForSelectionIfVisible()
+        }
     }
 
     private func archiveHeader(url: URL, inspection: ArchiveInspection) -> some View {
@@ -42,22 +45,19 @@ struct ArchiveBrowserView: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
                     Text(url.lastPathComponent)
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(QuickSuiteTypography.title)
                         .foregroundStyle(palette.text)
                         .lineLimit(1)
                         .truncationMode(.middle)
 
-                    if inspection.isSplitArchive {
-                        QuickZipStatusPill(text: "\(inspection.splitPartCount) 分卷", tone: .accent)
-                    }
                     if inspection.hasEncryptedEntries {
                         QuickZipStatusPill(text: "已加密", tone: .orange)
                     }
                 }
 
                 HStack(spacing: 10) {
-                    Text(model.headerSubtitle)
-                        .font(.system(size: 12).monospacedDigit())
+                    Text(headerDetailSubtitle(inspection: inspection))
+                        .font(QuickSuiteTypography.caption.monospacedDigit())
                         .foregroundStyle(palette.secondaryText)
 
                     if model.shouldShowInlineEncodingControl {
@@ -78,11 +78,11 @@ struct ArchiveBrowserView: View {
                                 Image(systemName: "character.book.closed")
                                     .font(.system(size: 10))
                                 Text("\(L10n.text("encoding.label"))：\(L10n.encodingDisplayName(model.selectedEncoding))")
-                                    .font(.system(size: 11, weight: .medium))
+                                    .font(QuickSuiteTypography.caption)
                             }
                             .padding(.horizontal, 8)
                             .padding(.vertical, 2)
-                            .background(palette.accent.opacity(0.11), in: Capsule())
+                            .background(palette.selectionBg, in: Capsule())
                         }
                         .menuStyle(.borderlessButton)
                         .fixedSize()
@@ -97,31 +97,43 @@ struct ArchiveBrowserView: View {
             if inspection.canBrowseEntries {
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass")
-                        .font(.caption)
+                        .font(.system(size: 11.5))
                         .foregroundStyle(palette.secondaryText)
                     TextField("搜索归档内文件…", text: $model.searchQuery)
                         .textFieldStyle(.plain)
-                        .font(.callout)
+                        .font(QuickSuiteTypography.body)
                         .foregroundStyle(palette.text)
                     if !model.searchQuery.isEmpty {
                         Button {
                             model.searchQuery = ""
                         } label: {
                             Image(systemName: "xmark.circle.fill")
-                                .font(.caption)
+                                .font(.system(size: 12))
                                 .foregroundStyle(palette.secondaryText)
                         }
                         .buttonStyle(.plain)
                     }
                 }
                 .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .frame(width: 196)
+                .frame(width: 196, height: QuickSuiteGeometry.formControlHeight)
                 .background(palette.subtleFill, in: RoundedRectangle(cornerRadius: QuickSuiteRadii.item, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: QuickSuiteRadii.item, style: .continuous)
-                        .strokeBorder(palette.border, lineWidth: 1)
+                        .strokeBorder(palette.controlBorder, lineWidth: 1)
                 )
+            }
+
+            if inspection.canBrowseEntries {
+                Button {
+                    model.quickLookPreview(toggleIfSame: true)
+                } label: {
+                    Image(systemName: "eye")
+                        .font(.system(size: 12.5, weight: .medium))
+                }
+                .buttonStyle(QuickZipSecondaryPillButtonStyle(fixedHeight: QuickSuiteGeometry.formControlHeight))
+                .disabled(!canPreviewCurrentSelection)
+                .help("快速预览所选文件（空格）")
+                .accessibilityLabel("快速预览")
             }
 
             Button {
@@ -133,89 +145,68 @@ struct ArchiveBrowserView: View {
                 )
                 .monospacedDigit()
             }
-            .buttonStyle(QuickZipPrimaryPillButtonStyle())
+            .buttonStyle(QuickZipPrimaryPillButtonStyle(fixedHeight: QuickSuiteGeometry.formControlHeight))
             .disabled(!model.canExtract || isEngineBusy)
 
             Button {
                 model.closeArchiveSession()
             } label: {
                 Image(systemName: "xmark")
-                    .font(.caption.weight(.semibold))
+                    .font(.system(size: 11.5, weight: .semibold))
             }
-            .buttonStyle(QuickZipSecondaryPillButtonStyle())
+            .buttonStyle(QuickZipSecondaryPillButtonStyle(fixedHeight: QuickSuiteGeometry.formControlHeight))
             .help("关闭当前压缩包")
             .accessibilityLabel("关闭当前压缩包")
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 13)
-        .background(palette.canvas)
+    }
+
+    private var canPreviewCurrentSelection: Bool {
+        guard model.canExtract,
+              model.selectedEntryIDs.count == 1,
+              let id = model.selectedEntryIDs.first,
+              let row = model.visibleRows.first(where: { $0.id == id }) else {
+            return false
+        }
+        return row.kind == .file
+    }
+
+    private func headerDetailSubtitle(inspection: ArchiveInspection) -> String {
+        if inspection.isSplitArchive {
+            return "\(model.headerSubtitle) · \(inspection.splitPartCount) 分卷"
+        }
+        return model.headerSubtitle
     }
 
     private var archiveTable: some View {
-        Table(model.visibleRows, selection: $model.selectedEntryIDs, sortOrder: $model.sortOrder) {
-            TableColumn(L10n.text("table.column.name"), value: \.displayName) { row in
-                HStack(spacing: 8) {
-                    Image(nsImage: SystemIconCache.shared.icon(for: row))
-                        .resizable()
-                        .interpolation(.high)
-                        .frame(width: 18, height: 18)
-
-                    Text(model.isSearching ? row.relativePath : row.displayName)
-                        .font(.system(size: 13))
-                        .foregroundStyle(palette.text)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-
-                    if row.isEncrypted {
-                        Image(systemName: "lock.fill")
-                            .font(.system(size: 10))
-                            .foregroundStyle(palette.secondaryText)
-                    }
-                }
-                .frame(height: 24)
-            }
-            .width(min: 220, ideal: 360)
-
-            TableColumn(L10n.text("table.column.size"), value: \.sortableSize) { row in
-                Text(row.sizeText)
-                    .font(.system(size: 13).monospacedDigit())
-                    .foregroundStyle(row.kind == .directory ? palette.secondaryText : palette.text)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-            }
-            .width(min: 80, ideal: 104, max: 140)
-
-            TableColumn(L10n.text("table.column.modified"), value: \.sortableDate) { row in
-                Text(row.modifiedText)
-                    .font(.system(size: 13).monospacedDigit())
-                    .foregroundStyle(palette.secondaryText)
-                    .lineLimit(1)
-            }
-            .width(min: 140, ideal: 185, max: 240)
-        }
-        .tableStyle(.inset(alternatesRowBackgrounds: false))
-        .scrollContentBackground(.hidden)
-        .background(palette.canvas)
-        .environment(\.defaultMinListRowHeight, 30)
-        .contextMenu(forSelectionType: UInt64.self) { selected in
-            if !selected.isEmpty {
-                Button(L10n.text("toolbar.extract_selected")) {
-                    model.selectedEntryIDs = selected
-                    model.presentExtractSheet(preferSelected: true)
-                }
-                .disabled(!model.canExtract || isEngineBusy)
-            }
-            Button(L10n.text("toolbar.extract_all")) {
-                model.presentExtractSheet(preferSelected: false)
-            }
-            .disabled(!model.canExtract || isEngineBusy)
-        } primaryAction: { selected in
-            if selected.count == 1,
-               let id = selected.first,
-               let row = model.visibleRows.first(where: { $0.id == id }),
-               row.kind == .directory {
+        ArchiveBrowserTableView(
+            rows: model.visibleRows,
+            isSearching: model.isSearching,
+            selectedEntryIDs: $model.selectedEntryIDs,
+            canExtract: model.canExtract,
+            isEngineBusy: isEngineBusy,
+            palette: palette,
+            onNavigateFolder: { row in
                 model.navigateIntoFolder(row: row)
+            },
+            onQuickLookRow: { row, toggle in
+                model.quickLookPreview(row: row, toggleIfSame: toggle)
+            },
+            onExtractSelected: { ids in
+                model.selectedEntryIDs = ids
+                model.presentExtractSheet(preferSelected: true)
+            },
+            onExtractAll: {
+                model.presentExtractSheet(preferSelected: false)
+            },
+            onSortOrderChanged: { newOrder in
+                model.sortOrder = newOrder
+            },
+            onMakeDragOutPromises: { draggedRowID in
+                model.makeDragOutPromiseProviders(for: draggedRowID)
             }
-        }
+        )
     }
 
     private func singleFileStreamView(url: URL, inspection: ArchiveInspection) -> some View {
@@ -227,24 +218,23 @@ struct ArchiveBrowserView: View {
                 .foregroundStyle(palette.accent)
 
             Text(outputName)
-                .font(.system(size: 17, weight: .semibold))
+                .font(QuickSuiteTypography.title)
                 .foregroundStyle(palette.text)
 
             Text(L10n.format("single_stream.subtitle", outputName))
-                .font(.callout)
+                .font(QuickSuiteTypography.body)
                 .foregroundStyle(palette.secondaryText)
 
             Button(L10n.text("toolbar.extract")) {
                 model.presentExtractSheet(preferSelected: false)
             }
-            .buttonStyle(QuickZipPrimaryPillButtonStyle())
+            .buttonStyle(QuickZipPrimaryPillButtonStyle(fixedHeight: QuickSuiteGeometry.formControlHeight))
             .disabled(isEngineBusy)
             .padding(.top, 4)
 
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(palette.canvas)
     }
 
     private func unsupportedOrErrorView(message: String) -> some View {
@@ -254,13 +244,12 @@ struct ArchiveBrowserView: View {
                 .font(.system(size: 36, weight: .light))
                 .foregroundStyle(palette.secondaryText)
             Text(message)
-                .font(.callout)
+                .font(QuickSuiteTypography.body)
                 .foregroundStyle(palette.secondaryText)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 400)
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(palette.canvas)
     }
 }

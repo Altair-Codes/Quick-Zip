@@ -265,10 +265,21 @@ final class QuickZipAppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
-        // Deferred orphaned staging cleanup so cold launch stays instant
+        // Deferred orphaned staging & preview cleanup so cold launch stays instant
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
             SecurityScopedBookmarkStore.shared.cleanupOrphanedStagingOnStartup()
+            DispatchQueue.global(qos: .utility).async {
+                ArchivePreviewService.cleanupOrphanedPreviewDirectories()
+            }
         }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        MainActor.assumeIsolated {
+            QuickLookPreviewCoordinator.shared.closePanel(cleanupOwner: true)
+            AppIncomingFileRouter.shared.primaryModel?.previewService.cleanupSession()
+        }
+        ArchivePreviewService.cleanupOrphanedPreviewDirectories(forceIgnorePID: true)
     }
 
     @MainActor
@@ -438,6 +449,12 @@ struct QuickZipApp: App {
                 }
                 .keyboardShortcut("e", modifiers: [.command, .shift])
                 .disabled(!(AppIncomingFileRouter.shared.primaryModel?.canExtractSelected ?? false) || coordinator.isEngineBusy)
+
+                Button("快速预览所选文件") {
+                    AppIncomingFileRouter.shared.primaryModel?.quickLookPreview(toggleIfSame: true)
+                }
+                .keyboardShortcut("y", modifiers: .command)
+                .disabled(!(AppIncomingFileRouter.shared.primaryModel?.canExtract ?? false))
             }
 
             CommandMenu("视图导航") {
